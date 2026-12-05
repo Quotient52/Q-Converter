@@ -1,0 +1,10 @@
+/target
+/dist
+/installer/Output
+*.pdb
+*.tmp
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

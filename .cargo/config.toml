@@ -1,0 +1,7 @@
+# Local (non-CI) helper: makes sure the MinGW GCC from MSYS2 is used as the
+# linker for the `x86_64-pc-windows-gnu` toolchain.
+#
+# Remove this file if you build with the MSVC toolchain instead.
+[target.x86_64-pc-windows-gnu]
+linker = "gcc"
+ar = "ar"
