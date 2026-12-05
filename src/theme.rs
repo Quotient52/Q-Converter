@@ -18,6 +18,7 @@ pub struct Palette {
     pub text: Color32,
     pub muted: Color32,
     pub accent: Color32,
+    pub accent2: Color32,
     pub on_accent: Color32,
     pub success: Color32,
     pub warning: Color32,
@@ -32,17 +33,45 @@ pub const ACCENTS: [(&str, u8, u8, u8); 5] = [
     ("amber", 0xF5, 0xA5, 0x24),
 ];
 
-pub fn accent_color(key: &str) -> Color32 {
-    let (_, r, g, b) = ACCENTS
-        .iter()
-        .find(|(name, _, _, _)| *name == key)
-        .copied()
-        .unwrap_or(ACCENTS[0]);
-    Color32::from_rgb(r, g, b)
+/// Primary + secondary accent used for gradients and glows.
+pub fn accent_pair(key: &str) -> (Color32, Color32) {
+    match key {
+        "violet" => (
+            Color32::from_rgb(0x8B, 0x5C, 0xF6),
+            Color32::from_rgb(0x4F, 0x8C, 0xFF),
+        ),
+        "emerald" => (
+            Color32::from_rgb(0x2E, 0xC4, 0x8A),
+            Color32::from_rgb(0x14, 0xB8, 0xA6),
+        ),
+        "rose" => (
+            Color32::from_rgb(0xF4, 0x5B, 0x7A),
+            Color32::from_rgb(0xFB, 0x92, 0x3C),
+        ),
+        "amber" => (
+            Color32::from_rgb(0xF5, 0xA5, 0x24),
+            Color32::from_rgb(0xF4, 0x5B, 0x7A),
+        ),
+        _ => (
+            Color32::from_rgb(0x4F, 0x8C, 0xFF),
+            Color32::from_rgb(0x8B, 0x5C, 0xF6),
+        ),
+    }
+}
+
+pub fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let channel = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t) as u8;
+    Color32::from_rgba_unmultiplied(
+        channel(a.r(), b.r()),
+        channel(a.g(), b.g()),
+        channel(a.b(), b.b()),
+        channel(a.a(), b.a()),
+    )
 }
 
 pub fn palette(dark: bool, accent_key: &str) -> Palette {
-    let accent = accent_color(accent_key);
+    let (accent, accent2) = accent_pair(accent_key);
     if dark {
         Palette {
             bg: Color32::from_rgb(0x0B, 0x0E, 0x13),
@@ -53,6 +82,7 @@ pub fn palette(dark: bool, accent_key: &str) -> Palette {
             text: Color32::from_rgb(0xE8, 0xEE, 0xF7),
             muted: Color32::from_rgb(0x93, 0xA0, 0xB4),
             accent,
+            accent2,
             on_accent: Color32::from_rgb(0x0A, 0x0D, 0x12),
             success: Color32::from_rgb(0x3F, 0xD1, 0x8A),
             warning: Color32::from_rgb(0xF5, 0xB5, 0x3D),
@@ -68,6 +98,7 @@ pub fn palette(dark: bool, accent_key: &str) -> Palette {
             text: Color32::from_rgb(0x10, 0x17, 0x22),
             muted: Color32::from_rgb(0x64, 0x70, 0x84),
             accent,
+            accent2,
             on_accent: Color32::from_rgb(0xFF, 0xFF, 0xFF),
             success: Color32::from_rgb(0x15, 0x9F, 0x63),
             warning: Color32::from_rgb(0xC0, 0x83, 0x00),
@@ -76,7 +107,101 @@ pub fn palette(dark: bool, accent_key: &str) -> Palette {
     }
 }
 
-/// Install fonts, sizes and widget rounding for the whole application.
+/// Soft ambient glows painted behind the UI (GPU friendly, few draw calls).
+pub fn paint_glows(ctx: &egui::Context, p: &Palette) {
+    let screen = ctx.screen_rect();
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Background,
+        egui::Id::new("qconv-glows"),
+    ));
+    let spots = [
+        (
+            p.accent,
+            0.085,
+            egui::pos2(screen.right() - 90.0, screen.top() + 40.0),
+            360.0,
+        ),
+        (
+            p.accent2,
+            0.070,
+            egui::pos2(screen.left() + 60.0, screen.bottom() - 30.0),
+            320.0,
+        ),
+    ];
+    for (color, alpha, center, radius) in spots {
+        let mut current = radius;
+        let mut fade = alpha;
+        for _ in 0..6 {
+            painter.circle_filled(center, current, color.gamma_multiply(fade));
+            current *= 0.78;
+            fade *= 0.62;
+        }
+    }
+}
+
+fn with_alpha(color: Color32, alpha: f32) -> Color32 {
+    Color32::from_rgba_unmultiplied(
+        color.r(),
+        color.g(),
+        color.b(),
+        (alpha.clamp(0.0, 1.0) * 255.0) as u8,
+    )
+}
+
+/// Primary call-to-action with a soft gradient, lift and glow animation.
+pub fn gradient_button(
+    ui: &mut egui::Ui,
+    id: &str,
+    label: &str,
+    p: &Palette,
+    enabled: bool,
+    width: f32,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 40.0), egui::Sense::click());
+    let hovered = enabled && response.hovered();
+    if hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let t = ui
+        .ctx()
+        .animate_bool_with_time(egui::Id::new(("qconv-primary", id)), hovered, 0.14);
+    let body = rect.translate(egui::vec2(0.0, -1.5 * t));
+    let alpha = if enabled { 1.0 } else { 0.35 };
+
+    if enabled {
+        ui.painter().rect_filled(
+            body.expand(1.0 + 2.0 * t),
+            Rounding::same(14.0),
+            with_alpha(p.accent, 0.10 + 0.14 * t),
+        );
+    }
+    ui.painter()
+        .rect_filled(body, Rounding::same(12.0), with_alpha(p.accent, alpha));
+    let top = egui::Rect::from_min_size(body.min, egui::vec2(body.width(), body.height() * 0.55));
+    ui.painter().rect_filled(
+        top,
+        Rounding::same(12.0),
+        with_alpha(p.accent2, 0.32 * alpha),
+    );
+    let highlight = egui::Rect::from_min_max(
+        body.min + egui::vec2(2.0, 2.0),
+        egui::pos2(body.right() - 2.0, body.top() + body.height() * 0.42),
+    );
+    ui.painter().rect_filled(
+        highlight,
+        Rounding::same(10.0),
+        Color32::from_white_alpha((16.0 * alpha) as u8),
+    );
+    ui.painter().text(
+        body.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        egui::FontId::new(13.5, crate::fonts::bold_family()),
+        with_alpha(p.on_accent, alpha),
+    );
+    response
+}
+
 pub fn apply(ctx: &egui::Context, dark: bool, accent_key: &str) {
     let p = palette(dark, accent_key);
     let mut visuals = if dark {

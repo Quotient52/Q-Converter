@@ -69,8 +69,32 @@ struct Toast {
     at: Instant,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Mode {
+    Simple,
+    Advanced,
+}
+
+impl Mode {
+    fn key(self) -> &'static str {
+        match self {
+            Mode::Simple => "simple",
+            Mode::Advanced => "advanced",
+        }
+    }
+
+    fn from_key(key: &str) -> Self {
+        if key == "advanced" {
+            Mode::Advanced
+        } else {
+            Mode::Simple
+        }
+    }
+}
+
 pub struct ConverterApp {
     settings: Settings,
+    mode: Mode,
     palette: Palette,
     applied_theme: (bool, String),
     files: Vec<FileItem>,
@@ -94,6 +118,8 @@ pub struct ConverterApp {
     hover_drop: bool,
     toast: Option<Toast>,
     ffmpeg_label: String,
+    shown_progress: f32,
+    last_tick: Instant,
 }
 
 fn default_target(category: Category) -> &'static str {
@@ -145,6 +171,7 @@ enum DownloadEvent {
 impl ConverterApp {
     pub fn new(cc: &eframe::CreationContext<'_>, initial_files: Vec<PathBuf>) -> Self {
         let settings = Settings::load();
+        crate::fonts::install_ui(&cc.egui_ctx);
         theme::apply(&cc.egui_ctx, settings.dark_mode, &settings.accent);
         let palette = theme::palette(settings.dark_mode, &settings.accent);
         let workers = settings.worker_threads.clamp(1, 16);
@@ -167,6 +194,9 @@ impl ConverterApp {
         let out_dir = settings.output_dir.clone().map(PathBuf::from);
 
         let mut app = Self {
+            mode: Mode::from_key(&settings.mode),
+            shown_progress: 0.0,
+            last_tick: Instant::now(),
             applied_theme: (settings.dark_mode, settings.accent.clone()),
             palette,
             settings,
@@ -355,6 +385,28 @@ impl ConverterApp {
             theme::apply(ctx, wanted.0, &wanted.1);
             self.palette = theme::palette(wanted.0, &wanted.1);
             self.applied_theme = wanted;
+        }
+    }
+
+    fn set_mode(&mut self, mode: Mode) {
+        if self.mode != mode {
+            self.mode = mode;
+            self.settings.mode = mode.key().to_string();
+            self.settings.save();
+        }
+    }
+
+    /// Smoothly interpolate the progress bars (no jumpy updates).
+    fn animate(&mut self, ctx: &egui::Context) {
+        let dt = self.last_tick.elapsed().as_secs_f32().clamp(0.001, 0.1);
+        self.last_tick = Instant::now();
+        let target = self.overall_progress();
+        let diff = target - self.shown_progress;
+        if diff.abs() > 0.002 {
+            self.shown_progress += diff * (dt * 9.0).min(1.0);
+            ctx.request_repaint();
+        } else {
+            self.shown_progress = target;
         }
     }
 
@@ -559,8 +611,10 @@ impl eframe::App for ConverterApp {
         self.shortcuts(ctx);
         self.poll_workers();
         self.poll_update();
+        self.animate(ctx);
 
         let palette = self.palette.clone();
+        theme::paint_glows(ctx, &palette);
         self.top_bar(ctx, &palette);
         self.sidebar(ctx, &palette);
         self.bottom_bar(ctx, &palette);
@@ -627,7 +681,7 @@ impl ConverterApp {
 
     fn top_bar(&mut self, ctx: &egui::Context, p: &Palette) {
         egui::TopBottomPanel::top("qconv-topbar")
-            .exact_height(68.0)
+            .exact_height(78.0)
             .frame(
                 Frame::none()
                     .fill(p.panel)
@@ -636,10 +690,14 @@ impl ConverterApp {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     logo(ui, p);
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                     ui.vertical(|ui| {
                         ui.add_space(2.0);
-                        ui.label(RichText::new("Q-Converter").size(19.0).strong());
+                        ui.label(
+                            RichText::new("Q-Converter")
+                                .size(20.0)
+                                .family(crate::fonts::bold_family()),
+                        );
                         ui.label(
                             RichText::new("Hafif · Hızlı · Her Şeyi Dönüştürür")
                                 .size(11.0)
@@ -648,6 +706,8 @@ impl ConverterApp {
                     });
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        self.mode_switch(ui, p);
+                        ui.add_space(6.0);
                         let theme_label = if self.settings.dark_mode {
                             "Açık tema"
                         } else {
@@ -672,6 +732,71 @@ impl ConverterApp {
                     });
                 });
             });
+    }
+
+    /// Animated Simple / Advanced segmented control.
+    fn mode_switch(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(176.0, 32.0), Sense::hover());
+        ui.painter().rect_filled(rect, Rounding::same(10.0), p.card);
+        ui.painter()
+            .rect_stroke(rect, Rounding::same(10.0), Stroke::new(1.0_f32, p.border));
+
+        let advanced = self.mode == Mode::Advanced;
+        let t = ui
+            .ctx()
+            .animate_bool_with_time(egui::Id::new("qconv-mode-switch"), advanced, 0.16);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+
+        let half = rect.width() / 2.0;
+        let pill = egui::Rect::from_min_size(
+            egui::pos2(rect.left() + 3.0 + (half - 3.0) * t, rect.top() + 3.0),
+            Vec2::new(half - 6.0, rect.height() - 6.0),
+        );
+        ui.painter()
+            .rect_filled(pill, Rounding::same(8.0), p.accent.gamma_multiply(0.92));
+
+        let font = FontId::new(12.0, crate::fonts::bold_family());
+        let simple_rect = egui::Rect::from_min_size(rect.min, Vec2::new(half, rect.height()));
+        let advanced_rect = egui::Rect::from_min_size(
+            egui::pos2(rect.left() + half, rect.top()),
+            Vec2::new(half, rect.height()),
+        );
+
+        ui.painter().text(
+            simple_rect.center(),
+            Align2::CENTER_CENTER,
+            "Simple",
+            font.clone(),
+            theme::lerp_color(p.on_accent, p.muted, t),
+        );
+        ui.painter().text(
+            advanced_rect.center(),
+            Align2::CENTER_CENTER,
+            "Advanced",
+            font,
+            theme::lerp_color(p.muted, p.on_accent, t),
+        );
+
+        if ui
+            .interact(
+                simple_rect,
+                egui::Id::new("qconv-mode-simple"),
+                Sense::click(),
+            )
+            .clicked()
+        {
+            self.set_mode(Mode::Simple);
+        }
+        if ui
+            .interact(
+                advanced_rect,
+                egui::Id::new("qconv-mode-advanced"),
+                Sense::click(),
+            )
+            .clicked()
+        {
+            self.set_mode(Mode::Advanced);
+        }
     }
 
     fn sidebar(&mut self, ctx: &egui::Context, p: &Palette) {
@@ -718,17 +843,19 @@ impl ConverterApp {
                 {
                     self.pick_files();
                 }
-                if ui
-                    .add_sized([width, 30.0], ghost_button("Klasör ekle", p))
-                    .clicked()
-                {
-                    self.pick_folder();
-                }
-                if ui
-                    .add_sized([width, 30.0], ghost_button("Listeyi temizle", p))
-                    .clicked()
-                {
-                    self.files.clear();
+                if self.mode == Mode::Advanced {
+                    if ui
+                        .add_sized([width, 30.0], ghost_button("Klasör ekle", p))
+                        .clicked()
+                    {
+                        self.pick_folder();
+                    }
+                    if ui
+                        .add_sized([width, 30.0], ghost_button("Listeyi temizle", p))
+                        .clicked()
+                    {
+                        self.files.clear();
+                    }
                 }
 
                 let space = (ui.available_height() - 56.0).max(0.0);
@@ -764,7 +891,7 @@ impl ConverterApp {
 
     fn central(&mut self, ctx: &egui::Context, p: &Palette) {
         egui::CentralPanel::default()
-            .frame(Frame::none().fill(p.bg).inner_margin(Margin::same(16.0)))
+            .frame(Frame::none().inner_margin(Margin::same(16.0)))
             .show(ctx, |ui| {
                 if self.files.is_empty() {
                     self.empty_state(ui, p);
@@ -787,11 +914,13 @@ impl ConverterApp {
                     ui.add_space((height * 0.12).clamp(16.0, 80.0));
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
                     let painter = ui.painter();
+                    let time = ui.ctx().input(|input| input.time) as f32;
+                    let pulse = (time * 2.0).sin() * 0.5 + 0.5;
                     painter.circle_filled(rect.center(), 46.0, p.accent.gamma_multiply(0.14));
                     painter.circle_stroke(
                         rect.center(),
-                        46.0,
-                        Stroke::new(1.0_f32, p.accent.gamma_multiply(0.4)),
+                        47.0 + pulse * 4.0,
+                        Stroke::new(1.0_f32, p.accent.gamma_multiply(0.18 + 0.3 * pulse)),
                     );
                     painter.text(
                         rect.center(),
@@ -817,9 +946,15 @@ impl ConverterApp {
                         .color(p.muted),
                     );
                     ui.add_space(18.0);
-                    if ui
-                        .add_sized([248.0, 42.0], accent_button("Bilgisayardan Dosya Seç", p))
-                        .clicked()
+                    if theme::gradient_button(
+                        ui,
+                        "empty-pick",
+                        "Bilgisayardan Dosya Seç",
+                        p,
+                        true,
+                        248.0,
+                    )
+                    .clicked()
                     {
                         self.pick_files();
                     }
@@ -843,7 +978,11 @@ impl ConverterApp {
     fn file_list(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let (_, running, done, failed) = self.counts();
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Dosyalar").size(17.0).strong());
+            ui.label(
+                RichText::new("Dosyalar")
+                    .size(17.0)
+                    .family(crate::fonts::bold_family()),
+            );
             ui.add_space(2.0);
             ui.label(
                 RichText::new(format!("{} adet", self.files.len()))
@@ -937,8 +1076,13 @@ impl ConverterApp {
     }
 
     fn bottom_bar(&mut self, ctx: &egui::Context, p: &Palette) {
+        let bar_height = if self.mode == Mode::Advanced {
+            164.0
+        } else {
+            104.0
+        };
         egui::TopBottomPanel::bottom("qconv-bottombar")
-            .exact_height(174.0)
+            .exact_height(bar_height)
             .frame(
                 Frame::none()
                     .fill(p.panel)
@@ -961,102 +1105,106 @@ impl ConverterApp {
                             }
                         });
 
-                    ui.add_space(6.0);
-                    if matches!(self.target.as_str(), "jpg" | "webp") {
-                        ui.label(RichText::new("Kalite").size(11.5).color(p.muted));
-                        ui.add(
-                            egui::Slider::new(&mut self.settings.image_quality, 40..=100)
-                                .show_value(true),
-                        );
-                    }
-                    if formats::IMAGE_TARGETS.contains(&self.target.as_str())
-                        && self.target != "svg"
-                    {
-                        ui.label(RichText::new("Boyut").size(11.5).color(p.muted));
-                        ui.add(
-                            egui::DragValue::new(&mut self.settings.max_image_size)
-                                .speed(8.0)
-                                .range(0..=16384)
-                                .suffix(" px"),
-                        )
-                        .on_hover_text("0 = orijinal boyut (en uzun kenar)");
-                    }
-                    if formats::MEDIA_TARGETS.contains(&self.target.as_str())
-                        && !matches!(self.target.as_str(), "png" | "jpg")
-                    {
-                        ui.label(RichText::new("Bit hızı").size(11.5).color(p.muted));
-                        ui.add(
-                            egui::Slider::new(&mut self.settings.audio_bitrate, 64..=320)
-                                .suffix(" kbps"),
-                        );
-                        if matches!(self.target.as_str(), "mp4" | "mkv" | "webm" | "mov") {
-                            ui.label(RichText::new("CRF").size(11.5).color(p.muted));
-                            ui.add(egui::Slider::new(&mut self.settings.video_crf, 12..=40));
+                    if self.mode == Mode::Advanced {
+                        ui.add_space(6.0);
+                        if matches!(self.target.as_str(), "jpg" | "webp") {
+                            ui.label(RichText::new("Kalite").size(11.5).color(p.muted));
+                            ui.add(
+                                egui::Slider::new(&mut self.settings.image_quality, 40..=100)
+                                    .show_value(true),
+                            );
                         }
-                    }
-                    if formats::ARCHIVE_TARGETS.contains(&self.target.as_str()) {
-                        ui.label(RichText::new("Seviye").size(11.5).color(p.muted));
-                        ui.add(egui::Slider::new(&mut self.settings.archive_level, 1..=9));
-                        ui.checkbox(
-                            &mut self.archive_extract,
-                            RichText::new("Arşivi çıkar").size(11.0),
-                        );
+                        if formats::IMAGE_TARGETS.contains(&self.target.as_str())
+                            && self.target != "svg"
+                        {
+                            ui.label(RichText::new("Boyut").size(11.5).color(p.muted));
+                            ui.add(
+                                egui::DragValue::new(&mut self.settings.max_image_size)
+                                    .speed(8.0)
+                                    .range(0..=16384)
+                                    .suffix(" px"),
+                            )
+                            .on_hover_text("0 = orijinal boyut (en uzun kenar)");
+                        }
+                        if formats::MEDIA_TARGETS.contains(&self.target.as_str())
+                            && !matches!(self.target.as_str(), "png" | "jpg")
+                        {
+                            ui.label(RichText::new("Bit hızı").size(11.5).color(p.muted));
+                            ui.add(
+                                egui::Slider::new(&mut self.settings.audio_bitrate, 64..=320)
+                                    .suffix(" kbps"),
+                            );
+                            if matches!(self.target.as_str(), "mp4" | "mkv" | "webm" | "mov") {
+                                ui.label(RichText::new("CRF").size(11.5).color(p.muted));
+                                ui.add(egui::Slider::new(&mut self.settings.video_crf, 12..=40));
+                            }
+                        }
+                        if formats::ARCHIVE_TARGETS.contains(&self.target.as_str()) {
+                            ui.label(RichText::new("Seviye").size(11.5).color(p.muted));
+                            ui.add(egui::Slider::new(&mut self.settings.archive_level, 1..=9));
+                            ui.checkbox(
+                                &mut self.archive_extract,
+                                RichText::new("Arşivi çıkar").size(11.0),
+                            );
+                        }
                     }
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let can_convert = !self.files.is_empty();
                         let label = if self.in_flight > 0 {
                             "Dönüştür (devam)"
                         } else {
                             "Dönüştür"
                         };
-                        if can_convert {
-                            let button = accent_button(label, p).min_size(Vec2::new(158.0, 34.0));
-                            if ui.add(button).clicked() {
-                                self.start_conversion();
-                            }
-                        } else {
-                            let button =
-                                egui::Button::new(RichText::new(label).size(13.0).color(p.muted))
-                                    .fill(p.card)
-                                    .stroke(Stroke::new(1.0_f32, p.border))
-                                    .rounding(Rounding::same(10.0))
-                                    .min_size(Vec2::new(158.0, 34.0));
-                            let _ = ui.add_enabled(false, button);
+                        if theme::gradient_button(
+                            ui,
+                            "convert",
+                            label,
+                            p,
+                            !self.files.is_empty(),
+                            176.0,
+                        )
+                        .clicked()
+                        {
+                            self.start_conversion();
                         }
                     });
                 });
 
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    if ui.add(ghost_button("Çıktı klasörü", p)).clicked() {
-                        self.pick_output_dir();
-                    }
-                    if ui.add(ghost_button("Sıfırla", p)).clicked() {
-                        self.out_dir = None;
-                        self.settings.output_dir = None;
-                        self.settings.save();
-                    }
-                    if let Some(dir) = self.out_dir.clone() {
-                        if ui.add(ghost_button("Aç", p)).clicked() {
-                            engine::reveal(&dir);
+                if self.mode == Mode::Advanced {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        if ui.add(ghost_button("Çıktı klasörü", p)).clicked() {
+                            self.pick_output_dir();
                         }
-                    }
-                    let dir_label = self
-                        .out_dir
-                        .as_ref()
-                        .map(|dir| dir.display().to_string())
-                        .unwrap_or_else(|| "kaynak dosyanın yanına".to_string());
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(format!("Çıktı: {}", truncate_middle(&dir_label, 56)))
+                        if ui.add(ghost_button("Sıfırla", p)).clicked() {
+                            self.out_dir = None;
+                            self.settings.output_dir = None;
+                            self.settings.save();
+                        }
+                        if let Some(dir) = self.out_dir.clone() {
+                            if ui.add(ghost_button("Aç", p)).clicked() {
+                                engine::reveal(&dir);
+                            }
+                        }
+                        let dir_label = self
+                            .out_dir
+                            .as_ref()
+                            .map(|dir| dir.display().to_string())
+                            .unwrap_or_else(|| "kaynak dosyanın yanına".to_string());
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!(
+                                    "Çıktı: {}",
+                                    truncate_middle(&dir_label, 56)
+                                ))
                                 .size(10.5)
                                 .color(p.muted),
+                            )
+                            .truncate(),
                         )
-                        .truncate(),
-                    )
-                    .on_hover_text(dir_label);
-                });
+                        .on_hover_text(dir_label);
+                    });
+                }
 
                 ui.add_space(8.0);
                 let (ready, running, done, failed) = self.counts();
@@ -1069,7 +1217,7 @@ impl ConverterApp {
                         format!("{ready} dosya hazır")
                     };
                     let width = (ui.available_width() - 250.0).max(120.0);
-                    progress_bar(ui, p, self.overall_progress(), width, Some(&text));
+                    progress_bar(ui, p, self.shown_progress, width, Some(&text));
                     ui.checkbox(
                         &mut self.settings.overwrite,
                         RichText::new("Üzerine yaz").size(11.0),
@@ -1475,17 +1623,27 @@ impl ConverterApp {
             ToastKind::Error => p.error,
             ToastKind::Info => p.accent,
         };
+        // Fade in (160 ms), slide up, fade out near the end.
+        let age = toast.at.elapsed().as_secs_f32();
+        let fade_in = (age / 0.16).clamp(0.0, 1.0);
+        let fade_out = ((4.0 - age) / 0.35).clamp(0.0, 1.0);
+        let alpha = fade_in.min(fade_out);
+        let slide = (1.0 - fade_in) * 12.0;
+        let tint =
+            Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), (alpha * 255.0) as u8);
+        let background =
+            Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), (alpha * 42.0) as u8);
         egui::Area::new(egui::Id::new("qconv-toast"))
-            .anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -132.0))
+            .anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -132.0 + slide))
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 Frame::none()
-                    .fill(color.gamma_multiply(0.16))
-                    .stroke(Stroke::new(1.0_f32, color.gamma_multiply(0.55)))
-                    .rounding(Rounding::same(10.0))
-                    .inner_margin(Margin::symmetric(14.0, 9.0))
+                    .fill(background)
+                    .stroke(Stroke::new(1.0_f32, tint.gamma_multiply(0.6)))
+                    .rounding(Rounding::same(11.0))
+                    .inner_margin(Margin::symmetric(15.0, 10.0))
                     .show(ui, |ui| {
-                        ui.label(RichText::new(&toast.text).size(12.0).color(color));
+                        ui.label(RichText::new(&toast.text).size(12.0).color(tint));
                     });
             });
         ctx.request_repaint_after(Duration::from_millis(120));
@@ -1577,25 +1735,35 @@ impl Drop for ConverterApp {
 // ---------------------------------------------------------------------------
 
 fn logo(ui: &mut egui::Ui, p: &Palette) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(42.0), Sense::hover());
+    let time = ui.ctx().input(|input| input.time) as f32;
+    let pulse = (time * 1.6).sin() * 0.5 + 0.5;
     let painter = ui.painter();
-    painter.rect_filled(rect, Rounding::same(11.0), p.accent);
+    painter.rect_filled(
+        rect.expand(2.0 + pulse * 1.5),
+        Rounding::same(14.0),
+        p.accent.gamma_multiply(0.06 + 0.05 * pulse),
+    );
+    painter.rect_filled(rect, Rounding::same(12.0), p.accent);
+    let top = egui::Rect::from_min_size(rect.min, Vec2::new(rect.width(), rect.height() * 0.58));
+    painter.rect_filled(top, Rounding::same(12.0), p.accent2.gamma_multiply(0.42));
     let highlight = egui::Rect::from_min_size(
         rect.min + Vec2::new(3.0, 3.0),
-        Vec2::new(rect.width() - 6.0, rect.height() * 0.45),
+        Vec2::new(rect.width() - 6.0, rect.height() * 0.38),
     );
     painter.rect_filled(
         highlight,
-        Rounding::same(8.0),
-        Color32::from_white_alpha(28),
+        Rounding::same(9.0),
+        Color32::from_white_alpha(24),
     );
     painter.text(
         rect.center(),
         Align2::CENTER_CENTER,
         "Q",
-        FontId::proportional(24.0),
+        FontId::new(25.0, crate::fonts::bold_family()),
         p.on_accent,
     );
+    ui.ctx().request_repaint_after(Duration::from_millis(60));
 }
 
 fn ghost_button(text: impl Into<String>, p: &Palette) -> egui::Button<'static> {
@@ -1634,50 +1802,67 @@ fn category_row(
     selected: bool,
 ) -> egui::Response {
     let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::click());
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click());
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let background = if selected {
-        p.accent.gamma_multiply(0.16)
-    } else if response.hovered() {
-        p.card_hover
-    } else {
-        Color32::TRANSPARENT
-    };
+
+    let sel = ui.ctx().animate_bool_with_time(
+        egui::Id::new(("qconv-cat-sel", category.tag())),
+        selected,
+        0.16,
+    );
+    let hover = ui.ctx().animate_bool_with_time(
+        egui::Id::new(("qconv-cat-hover", category.tag())),
+        response.hovered(),
+        0.12,
+    );
+
     let painter = ui.painter();
-    painter.rect_filled(rect, Rounding::same(10.0), background);
-    if selected {
+    if hover > 0.001 {
+        painter.rect_filled(
+            rect,
+            Rounding::same(11.0),
+            theme::lerp_color(Color32::TRANSPARENT, p.card_hover, hover),
+        );
+    }
+    if sel > 0.001 {
+        painter.rect_filled(
+            rect,
+            Rounding::same(11.0),
+            p.accent.gamma_multiply(0.16 * sel),
+        );
         painter.rect_stroke(
             rect,
-            Rounding::same(10.0),
-            Stroke::new(1.0_f32, p.accent.gamma_multiply(0.55)),
+            Rounding::same(11.0),
+            Stroke::new(1.0_f32, p.accent.gamma_multiply(0.5 * sel)),
         );
     }
 
-    let tile = egui::Rect::from_min_size(rect.min + Vec2::new(8.0, 10.0), Vec2::splat(24.0));
+    let tile = egui::Rect::from_min_size(rect.min + Vec2::new(9.0, 11.0), Vec2::splat(24.0));
+    let color = category_color(p, category);
     painter.rect_filled(
         tile,
         Rounding::same(7.0),
-        category_color(p, category).gamma_multiply(0.2),
+        color.gamma_multiply(0.18 + 0.12 * sel),
     );
     painter.text(
         tile.center(),
         Align2::CENTER_CENTER,
         category.tag(),
-        FontId::proportional(8.5),
-        category_color(p, category),
+        FontId::new(8.5, crate::fonts::bold_family()),
+        color,
     );
 
     painter.text(
-        rect.min + Vec2::new(42.0, 8.0),
+        rect.min + Vec2::new(43.0, 8.0),
         Align2::LEFT_TOP,
         category.label(),
-        FontId::proportional(13.0),
+        FontId::new(13.0, crate::fonts::bold_family()),
         p.text,
     );
     painter.text(
-        rect.min + Vec2::new(42.0, 25.0),
+        rect.min + Vec2::new(43.0, 26.0),
         Align2::LEFT_TOP,
         match category {
             Category::Image => "PNG · JPG · SVG · ICO",
@@ -1694,24 +1879,27 @@ fn category_row(
 }
 
 fn progress_bar(ui: &mut egui::Ui, p: &Palette, value: f32, width: f32, text: Option<&str>) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 18.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 20.0), Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, Rounding::same(9.0), p.card_hover);
+    painter.rect_filled(rect, Rounding::same(10.0), p.card_hover);
     let fraction = value.clamp(0.0, 1.0);
     if fraction > 0.0 {
         let filled = egui::Rect::from_min_size(
             rect.min,
-            Vec2::new((rect.width() * fraction).max(6.0), rect.height()),
+            Vec2::new((rect.width() * fraction).max(8.0), rect.height()),
         );
-        painter.rect_filled(filled, Rounding::same(9.0), p.accent);
+        painter.rect_filled(filled, Rounding::same(10.0), p.accent);
+        let sheen =
+            egui::Rect::from_min_size(filled.min, Vec2::new(filled.width(), filled.height() * 0.5));
+        painter.rect_filled(sheen, Rounding::same(10.0), p.accent2.gamma_multiply(0.35));
     }
-    painter.rect_stroke(rect, Rounding::same(9.0), Stroke::new(1.0_f32, p.border));
+    painter.rect_stroke(rect, Rounding::same(10.0), Stroke::new(1.0_f32, p.border));
     if let Some(label) = text {
         painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
             label,
-            FontId::proportional(10.5),
+            FontId::new(10.5, crate::fonts::bold_family()),
             p.text,
         );
     }
@@ -1719,8 +1907,13 @@ fn progress_bar(ui: &mut egui::Ui, p: &Palette, value: f32, width: f32, text: Op
 
 fn file_row(ui: &mut egui::Ui, p: &Palette, file: &FileItem) -> Option<u64> {
     let mut remove: Option<u64> = None;
+    let appear =
+        ui.ctx()
+            .animate_bool_with_time(egui::Id::new(("qconv-file-row", file.id)), true, 0.28);
+    let fill =
+        Color32::from_rgba_unmultiplied(p.card.r(), p.card.g(), p.card.b(), (appear * 255.0) as u8);
     Frame::none()
-        .fill(p.card)
+        .fill(fill)
         .stroke(Stroke::new(1.0_f32, p.border))
         .rounding(Rounding::same(12.0))
         .inner_margin(Margin::symmetric(12.0, 9.0))

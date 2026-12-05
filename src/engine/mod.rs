@@ -12,6 +12,7 @@ pub mod docx;
 pub mod html_md;
 pub mod image_conv;
 pub mod media_conv;
+pub mod pdf_font;
 pub mod pdf_writer;
 pub mod text_util;
 

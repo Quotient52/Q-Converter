@@ -7,6 +7,7 @@
 
 mod app;
 mod engine;
+mod fonts;
 mod formats;
 mod settings;
 mod theme;

@@ -34,6 +34,8 @@ pub struct Settings {
     pub overwrite: bool,
     /// Check GitHub releases on startup.
     pub check_updates: bool,
+    /// UI mode: `simple` (only target format) or `advanced` (all options).
+    pub mode: String,
     /// Last selected category key.
     pub last_category: String,
 }
@@ -53,6 +55,7 @@ impl Default for Settings {
             archive_level: 6,
             overwrite: false,
             check_updates: true,
+            mode: "simple".to_string(),
             last_category: "image".to_string(),
         }
     }

@@ -24,6 +24,9 @@ Dönüşüm işleri **iş parçacığı havuzunda** (varsayılan: mantıksal çe
 ## Özellikler
 
 - **Sürükle-bırak** ve “Bilgisayardan Dosya Seç” / “Klasör Seç”
+- **Simple / Advanced mod**: Simple yalnızca “neyi neye” dönüştürür; Advanced tüm ince ayarları açar
+- **Animasyonlu modern arayüz**: gradient butonlar, yumuşak geçişler, canlı ilerleme çubukları, ambient glow
+- **Sistem fontu** (Windows’ta Segoe UI): hem arayüzde hem PDF çıktısında tam Türkçe karakter desteği
 - **Toplu dönüşüm** (500 dosyaya kadar), her dosya için canlı yüzdelik ilerleme
 - **Modern arayüz**: koyu/açık tema, 5 vurgu rengi, yuvarlatılmış köşeler, yumuşak geçişler
 - **Çoklu iş parçacığı**: arayüz hiç donmaz, ilerleme `mpsc` kanalları ile akar
@@ -185,9 +188,9 @@ Ayarlar insan tarafından okunabilir JSON'dur; silmek uygulamayı fabrika ayarla
 
 ## Sınırlamalar (şeffaflık)
 
-- **PDF üretimi**: gömülü font olmadan PDF standart Helvetica fontu + WinAnsi kullanılır.
-  Bu yüzden `ş, ğ, ı, İ` karakterleri `s, g, i, I` olarak yazılır; `ç, ö, ü` sorunsuzdur.
-  PDF → TXT/DOCX yönünde metin birebir korunur.
+- **PDF üretimi**: sistem TrueType fontu (Windows’ta Segoe UI) PDF’e gömülür (Type0/Identity-H + ToUnicode).
+  Böylece `ş, ğ, ı, İ, ç, ö, ü, ₺` dahil tüm karakterler doğru yazılır, metin seçilebilir/aranabilir olur.
+  Sistem fontu bulunamazsa eski Helvetica/WinAnsi yolu (transliterasyon) devreye girer.
 - **DOCX**: metin/paragraf düzeyinde dönüşüm yapılır (tablo, resim, stil aktarılmaz).
 - **PDF → DOCX/TXT**: yalnızca gömülü metin katmanı çıkarılır; taranmış PDF'lerde boş çıkar.
 - **Arşivler**: ZIP, TAR, TAR.GZ desteklenir; 7z/RAR için harici araç gerekir.
