@@ -190,7 +190,7 @@ impl ConverterApp {
         let options: ConvertOptions = (&settings).into();
         let ffmpeg_label = media_conv::find_ffmpeg(options.ffmpeg_path.as_deref())
             .map(|path| media_conv::version(&path).unwrap_or_else(|| path.display().to_string()))
-            .unwrap_or_else(|| "Bulunamadı (ses/video kapalı)".to_string());
+            .unwrap_or_else(|| "Not found (audio/video off)".to_string());
         let out_dir = settings.output_dir.clone().map(PathBuf::from);
 
         let mut app = Self {
@@ -278,10 +278,7 @@ impl ConverterApp {
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
                 .unwrap_or_default();
-            self.notify(
-                format!("{name}: desteklenmeyen dosya biçimi"),
-                ToastKind::Error,
-            );
+            self.notify(format!("{name}: unsupported file type"), ToastKind::Error);
             return;
         };
         let size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
@@ -452,12 +449,12 @@ impl ConverterApp {
                 self.in_flight += 1;
                 queued += 1;
             } else {
-                file.status = Status::Failed("İş kuyruğu kullanılamıyor.".to_string());
+                file.status = Status::Failed("Job queue unavailable.".to_string());
             }
         }
 
         if queued == 0 {
-            self.notify("Dönüştürülecek dosya yok.".to_string(), ToastKind::Info);
+            self.notify("No files to convert.".to_string(), ToastKind::Info);
         } else {
             self.session_ok = 0;
             self.session_fail = 0;
@@ -509,14 +506,14 @@ impl ConverterApp {
             let fail = self.session_fail;
             if fail == 0 {
                 self.notify(
-                    format!("{ok} dosya başarıyla dönüştürüldü."),
+                    format!("{ok} files converted successfully."),
                     ToastKind::Success,
                 );
             } else if ok == 0 {
-                self.notify(format!("{fail} dosya dönüştürülemedi."), ToastKind::Error);
+                self.notify(format!("{fail} files failed."), ToastKind::Error);
             } else {
                 self.notify(
-                    format!("{ok} başarılı, {fail} hatalı. Ayrıntı için dosya satırına gelin."),
+                    format!("{ok} succeeded, {fail} failed. Hover a row for details."),
                     ToastKind::Error,
                 );
             }
@@ -541,7 +538,8 @@ impl ConverterApp {
     fn start_download(&mut self, ctx: egui::Context, info: ReleaseInfo) {
         let Some(url) = info.installer_url.clone() else {
             self.update = UpdateStatus::Failed(
-                "Bu sürümde kurulum dosyası yok. Sürüm sayfasından indirin.".to_string(),
+                "This release has no installer asset. Download it from the release page."
+                    .to_string(),
             );
             self.update_open = true;
             return;
@@ -642,7 +640,7 @@ impl eframe::App for ConverterApp {
             painter.text(
                 screen.center(),
                 Align2::CENTER_CENTER,
-                "Dönüştürmek için dosyaları bırakın",
+                "Drop files to convert",
                 FontId::proportional(22.0),
                 palette.text,
             );
@@ -699,7 +697,7 @@ impl ConverterApp {
                                 .family(crate::fonts::bold_family()),
                         );
                         ui.label(
-                            RichText::new("Hafif · Hızlı · Her Şeyi Dönüştürür")
+                            RichText::new("Lightweight · Fast · Converts Everything")
                                 .size(11.0)
                                 .color(p.muted),
                         );
@@ -709,24 +707,24 @@ impl ConverterApp {
                         self.mode_switch(ui, p);
                         ui.add_space(6.0);
                         let theme_label = if self.settings.dark_mode {
-                            "Açık tema"
+                            "Light theme"
                         } else {
-                            "Koyu tema"
+                            "Dark theme"
                         };
                         if ui.add(ghost_button(theme_label, p)).clicked() {
                             self.settings.dark_mode = !self.settings.dark_mode;
                             self.settings.save();
                         }
-                        if ui.add(ghost_button("Güncelleme", p)).clicked() {
+                        if ui.add(ghost_button("Updates", p)).clicked() {
                             self.update_open = true;
                             if matches!(self.update, UpdateStatus::Idle) {
                                 self.start_update_check(ui.ctx().clone());
                             }
                         }
-                        if ui.add(ghost_button("Ayarlar", p)).clicked() {
+                        if ui.add(ghost_button("Settings", p)).clicked() {
                             self.settings_open = true;
                         }
-                        if ui.add(ghost_button("Hakkında", p)).clicked() {
+                        if ui.add(ghost_button("About", p)).clicked() {
                             self.about_open = true;
                         }
                     });
@@ -810,7 +808,7 @@ impl ConverterApp {
             )
             .show(ctx, |ui| {
                 ui.label(
-                    RichText::new("KATEGORİLER")
+                    RichText::new("CATEGORIES")
                         .size(10.0)
                         .strong()
                         .color(p.muted),
@@ -830,7 +828,7 @@ impl ConverterApp {
                 ui.separator();
                 ui.add_space(8.0);
                 ui.label(
-                    RichText::new("HIZLI İŞLEM")
+                    RichText::new("QUICK ACTIONS")
                         .size(10.0)
                         .strong()
                         .color(p.muted),
@@ -838,20 +836,20 @@ impl ConverterApp {
                 ui.add_space(4.0);
                 let width = ui.available_width();
                 if ui
-                    .add_sized([width, 30.0], ghost_button("Dosya seç", p))
+                    .add_sized([width, 30.0], ghost_button("Select files", p))
                     .clicked()
                 {
                     self.pick_files();
                 }
                 if self.mode == Mode::Advanced {
                     if ui
-                        .add_sized([width, 30.0], ghost_button("Klasör ekle", p))
+                        .add_sized([width, 30.0], ghost_button("Add folder", p))
                         .clicked()
                     {
                         self.pick_folder();
                     }
                     if ui
-                        .add_sized([width, 30.0], ghost_button("Listeyi temizle", p))
+                        .add_sized([width, 30.0], ghost_button("Clear list", p))
                         .clicked()
                     {
                         self.files.clear();
@@ -861,17 +859,13 @@ impl ConverterApp {
                 let space = (ui.available_height() - 56.0).max(0.0);
                 ui.add_space(space);
                 ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new("Quotient tarafından")
-                            .size(9.5)
-                            .color(p.muted),
-                    );
-                    let ffmpeg_ok = !self.ffmpeg_label.starts_with("Bulunamadı");
+                    ui.label(RichText::new("by Quotient").size(9.5).color(p.muted));
+                    let ffmpeg_ok = !self.ffmpeg_label.starts_with("Not found");
                     ui.label(
                         RichText::new(if ffmpeg_ok {
-                            "FFmpeg hazır · ses/video açık"
+                            "FFmpeg ready · audio/video on"
                         } else {
-                            "FFmpeg yok · ses/video kapalı"
+                            "FFmpeg missing · audio/video off"
                         })
                         .size(9.5)
                         .color(if ffmpeg_ok {
@@ -881,7 +875,7 @@ impl ConverterApp {
                         }),
                     );
                     ui.label(
-                        RichText::new(format!("sürüm {}", update::current_version()))
+                        RichText::new(format!("version {}", update::current_version()))
                             .size(10.0)
                             .color(p.muted),
                     );
@@ -931,45 +925,36 @@ impl ConverterApp {
                     );
 
                     ui.add_space(16.0);
-                    ui.label(
-                        RichText::new("Dosyalarını buraya bırak")
-                            .size(23.0)
-                            .strong(),
-                    );
+                    ui.label(RichText::new("Drop your files here").size(23.0).strong());
                     ui.add_space(4.0);
                     ui.label(
                         RichText::new(
-                            "veya bilgisayarından seç. Her şey cihazında kalır,\n\
-                             dönüşümler tüm çekirdeklerde paralel çalışır.",
+                            "or pick them from your computer. Everything stays on your device;\n\
+                             conversions run in parallel across all cores.",
                         )
                         .size(12.5)
                         .color(p.muted),
                     );
                     ui.add_space(18.0);
-                    if theme::gradient_button(
-                        ui,
-                        "empty-pick",
-                        "Bilgisayardan Dosya Seç",
-                        p,
-                        true,
-                        248.0,
-                    )
-                    .clicked()
+                    if theme::gradient_button(ui, "empty-pick", "Choose Files", p, true, 248.0)
+                        .clicked()
                     {
                         self.pick_files();
                     }
                     ui.add_space(6.0);
                     if ui
-                        .add_sized([248.0, 32.0], ghost_button("Klasör Seç", p))
+                        .add_sized([248.0, 32.0], ghost_button("Choose Folder", p))
                         .clicked()
                     {
                         self.pick_folder();
                     }
                     ui.add_space(16.0);
                     ui.label(
-                        RichText::new("Görsel · Belge · Veri · Ses/Video · Arşiv — 100+ biçim")
-                            .size(10.5)
-                            .color(p.muted),
+                        RichText::new(
+                            "Images · Documents · Data · Audio/Video · Archives — 100+ formats",
+                        )
+                        .size(10.5)
+                        .color(p.muted),
                     );
                 });
             });
@@ -979,33 +964,33 @@ impl ConverterApp {
         let (_, running, done, failed) = self.counts();
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new("Dosyalar")
+                RichText::new("Files")
                     .size(17.0)
                     .family(crate::fonts::bold_family()),
             );
             ui.add_space(2.0);
             ui.label(
-                RichText::new(format!("{} adet", self.files.len()))
+                RichText::new(format!("{} items", self.files.len()))
                     .size(11.5)
                     .color(p.muted),
             );
             if done > 0 {
                 ui.label(
-                    RichText::new(format!("· {done} tamam"))
+                    RichText::new(format!("· {done} done"))
                         .size(11.5)
                         .color(p.success),
                 );
             }
             if failed > 0 {
                 ui.label(
-                    RichText::new(format!("· {failed} hata"))
+                    RichText::new(format!("· {failed} failed"))
                         .size(11.5)
                         .color(p.error),
                 );
             }
             if running > 0 {
                 ui.label(
-                    RichText::new(format!("· {running} çalışıyor"))
+                    RichText::new(format!("· {running} running"))
                         .size(11.5)
                         .color(p.accent),
                 );
@@ -1017,20 +1002,22 @@ impl ConverterApp {
                 .count();
             if incompatible > 0 {
                 ui.label(
-                    RichText::new(format!("· {incompatible} dosya bu hedefe uygun değil"))
-                        .size(11.5)
-                        .color(p.warning),
+                    RichText::new(format!(
+                        "· {incompatible} files incompatible with this target"
+                    ))
+                    .size(11.5)
+                    .color(p.warning),
                 );
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(ghost_button("Listeyi temizle", p)).clicked() {
+                if ui.add(ghost_button("Clear list", p)).clicked() {
                     self.files.clear();
                 }
-                if ui.add(ghost_button("+ Dosya Ekle", p)).clicked() {
+                if ui.add(ghost_button("+ Add Files", p)).clicked() {
                     self.pick_files();
                 }
                 if let Some(dir) = self.last_output_dir.clone() {
-                    if ui.add(ghost_button("Çıktıyı Aç", p)).clicked() {
+                    if ui.add(ghost_button("Open Output", p)).clicked() {
                         engine::reveal(&dir);
                     }
                 }
@@ -1049,7 +1036,7 @@ impl ConverterApp {
         painter.text(
             rect.left_center() + Vec2::new(16.0, 0.0),
             Align2::LEFT_CENTER,
-            "Dosya eklemek için sürükleyip bırakın ya da tıklayın",
+            "Drag & drop files here or click to browse",
             FontId::proportional(12.5),
             p.muted,
         );
@@ -1090,7 +1077,7 @@ impl ConverterApp {
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Hedef biçim").size(11.5).color(p.muted));
+                    ui.label(RichText::new("Target format").size(11.5).color(p.muted));
                     let targets = self.available_targets();
                     egui::ComboBox::from_id_salt("qconv-target")
                         .selected_text(RichText::new(formats::label(&self.target)).strong())
@@ -1108,7 +1095,7 @@ impl ConverterApp {
                     if self.mode == Mode::Advanced {
                         ui.add_space(6.0);
                         if matches!(self.target.as_str(), "jpg" | "webp") {
-                            ui.label(RichText::new("Kalite").size(11.5).color(p.muted));
+                            ui.label(RichText::new("Quality").size(11.5).color(p.muted));
                             ui.add(
                                 egui::Slider::new(&mut self.settings.image_quality, 40..=100)
                                     .show_value(true),
@@ -1117,19 +1104,19 @@ impl ConverterApp {
                         if formats::IMAGE_TARGETS.contains(&self.target.as_str())
                             && self.target != "svg"
                         {
-                            ui.label(RichText::new("Boyut").size(11.5).color(p.muted));
+                            ui.label(RichText::new("Size").size(11.5).color(p.muted));
                             ui.add(
                                 egui::DragValue::new(&mut self.settings.max_image_size)
                                     .speed(8.0)
                                     .range(0..=16384)
                                     .suffix(" px"),
                             )
-                            .on_hover_text("0 = orijinal boyut (en uzun kenar)");
+                            .on_hover_text("0 = original size (longest edge)");
                         }
                         if formats::MEDIA_TARGETS.contains(&self.target.as_str())
                             && !matches!(self.target.as_str(), "png" | "jpg")
                         {
-                            ui.label(RichText::new("Bit hızı").size(11.5).color(p.muted));
+                            ui.label(RichText::new("Bitrate").size(11.5).color(p.muted));
                             ui.add(
                                 egui::Slider::new(&mut self.settings.audio_bitrate, 64..=320)
                                     .suffix(" kbps"),
@@ -1140,20 +1127,20 @@ impl ConverterApp {
                             }
                         }
                         if formats::ARCHIVE_TARGETS.contains(&self.target.as_str()) {
-                            ui.label(RichText::new("Seviye").size(11.5).color(p.muted));
+                            ui.label(RichText::new("Level").size(11.5).color(p.muted));
                             ui.add(egui::Slider::new(&mut self.settings.archive_level, 1..=9));
                             ui.checkbox(
                                 &mut self.archive_extract,
-                                RichText::new("Arşivi çıkar").size(11.0),
+                                RichText::new("Extract archive").size(11.0),
                             );
                         }
                     }
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let label = if self.in_flight > 0 {
-                            "Dönüştür (devam)"
+                            "Convert (resume)"
                         } else {
-                            "Dönüştür"
+                            "Convert"
                         };
                         if theme::gradient_button(
                             ui,
@@ -1173,16 +1160,16 @@ impl ConverterApp {
                 if self.mode == Mode::Advanced {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        if ui.add(ghost_button("Çıktı klasörü", p)).clicked() {
+                        if ui.add(ghost_button("Output folder", p)).clicked() {
                             self.pick_output_dir();
                         }
-                        if ui.add(ghost_button("Sıfırla", p)).clicked() {
+                        if ui.add(ghost_button("Reset", p)).clicked() {
                             self.out_dir = None;
                             self.settings.output_dir = None;
                             self.settings.save();
                         }
                         if let Some(dir) = self.out_dir.clone() {
-                            if ui.add(ghost_button("Aç", p)).clicked() {
+                            if ui.add(ghost_button("Open", p)).clicked() {
                                 engine::reveal(&dir);
                             }
                         }
@@ -1190,11 +1177,11 @@ impl ConverterApp {
                             .out_dir
                             .as_ref()
                             .map(|dir| dir.display().to_string())
-                            .unwrap_or_else(|| "kaynak dosyanın yanına".to_string());
+                            .unwrap_or_else(|| "next to the source file".to_string());
                         ui.add(
                             egui::Label::new(
                                 RichText::new(format!(
-                                    "Çıktı: {}",
+                                    "Output: {}",
                                     truncate_middle(&dir_label, 56)
                                 ))
                                 .size(10.5)
@@ -1210,24 +1197,24 @@ impl ConverterApp {
                 let (ready, running, done, failed) = self.counts();
                 ui.horizontal(|ui| {
                     let text = if self.in_flight > 0 {
-                        format!("{running} işlem sürüyor · {done} tamamlandı")
+                        format!("{running} running · {done} completed")
                     } else if done + failed > 0 {
-                        format!("{done} tamamlandı · {failed} hata")
+                        format!("{done} completed · {failed} failed")
                     } else {
-                        format!("{ready} dosya hazır")
+                        format!("{ready} files ready")
                     };
                     let width = (ui.available_width() - 250.0).max(120.0);
                     progress_bar(ui, p, self.shown_progress, width, Some(&text));
                     ui.checkbox(
                         &mut self.settings.overwrite,
-                        RichText::new("Üzerine yaz").size(11.0),
+                        RichText::new("Overwrite").size(11.0),
                     );
                     ui.label(
-                        RichText::new(format!("{} iş parçacığı", self.settings.worker_threads))
+                        RichText::new(format!("{} threads", self.settings.worker_threads))
                             .size(10.5)
                             .color(p.muted),
                     )
-                    .on_hover_text("Ayarlar > Performans bölümünden değiştirilebilir");
+                    .on_hover_text("Configurable in Settings > Performance");
                 });
             });
     }
@@ -1243,18 +1230,23 @@ impl ConverterApp {
             return;
         }
         let mut open = true;
-        egui::Window::new("Ayarlar")
+        egui::Window::new("Settings")
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .default_width(470.0)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(RichText::new("GÖRÜNÜM").size(10.5).strong().color(p.muted));
+                ui.label(
+                    RichText::new("APPEARANCE")
+                        .size(10.5)
+                        .strong()
+                        .color(p.muted),
+                );
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.settings.dark_mode, "Koyu tema");
+                    ui.checkbox(&mut self.settings.dark_mode, "Dark theme");
                     ui.add_space(10.0);
-                    ui.label(RichText::new("Vurgu").size(11.0).color(p.muted));
+                    ui.label(RichText::new("Accent").size(11.0).color(p.muted));
                     for (key, r, g, b) in theme::ACCENTS {
                         let color = Color32::from_rgb(r, g, b);
                         let selected = self.settings.accent == key;
@@ -1280,38 +1272,38 @@ impl ConverterApp {
                 ui.add_space(8.0);
                 ui.separator();
                 ui.label(
-                    RichText::new("PERFORMANS")
+                    RichText::new("PERFORMANCE")
                         .size(10.5)
                         .strong()
                         .color(p.muted),
                 );
                 ui.add(
                     egui::Slider::new(&mut self.settings.worker_threads, 1..=16)
-                        .text("Paralel iş parçacığı"),
+                        .text("Worker threads"),
                 );
                 ui.label(
-                    RichText::new("Değişiklik, uygulama yeniden başlatılınca etkin olur.")
+                    RichText::new("Takes effect after restarting the app.")
                         .size(10.0)
                         .color(p.muted),
                 );
 
                 ui.add_space(8.0);
                 ui.separator();
-                ui.label(RichText::new("ÇIKTI").size(10.5).strong().color(p.muted));
+                ui.label(RichText::new("OUTPUT").size(10.5).strong().color(p.muted));
                 ui.horizontal(|ui| {
                     let label = self
                         .settings
                         .output_dir
                         .clone()
-                        .unwrap_or_else(|| "Kaynak dosyanın yanına".to_string());
+                        .unwrap_or_else(|| "Next to the source file".to_string());
                     ui.label(
                         RichText::new(truncate_middle(&label, 42))
                             .size(10.5)
                             .color(p.muted),
                     );
-                    if ui.add(ghost_button("Klasör seç", p)).clicked() {
+                    if ui.add(ghost_button("Choose folder", p)).clicked() {
                         if let Some(dir) = rfd::FileDialog::new()
-                            .set_title("Varsayılan çıktı klasörü")
+                            .set_title("Default output folder")
                             .pick_folder()
                         {
                             self.settings.output_dir = Some(dir.display().to_string());
@@ -1321,13 +1313,13 @@ impl ConverterApp {
                 });
                 ui.checkbox(
                     &mut self.settings.overwrite,
-                    "Mevcut dosyaların üzerine yaz (yedek adı üretme)",
+                    "Overwrite existing files (no backup names)",
                 );
 
                 ui.add_space(8.0);
                 ui.separator();
                 ui.label(
-                    RichText::new("SES / VİDEO (FFMPEG)")
+                    RichText::new("AUDIO / VIDEO (FFMPEG)")
                         .size(10.5)
                         .strong()
                         .color(p.muted),
@@ -1339,7 +1331,7 @@ impl ConverterApp {
                         .color(p.muted),
                 );
                 ui.horizontal(|ui| {
-                    if ui.add(ghost_button("Otomatik bul", p)).clicked() {
+                    if ui.add(ghost_button("Auto-detect", p)).clicked() {
                         let found = media_conv::find_ffmpeg(None);
                         match found {
                             Some(path) => {
@@ -1349,13 +1341,13 @@ impl ConverterApp {
                             }
                             None => {
                                 self.settings.ffmpeg_path = None;
-                                self.ffmpeg_label = "Bulunamadı (ses/video kapalı)".to_string();
+                                self.ffmpeg_label = "Not found (audio/video off)".to_string();
                             }
                         }
                     }
-                    if ui.add(ghost_button("Dosya seç", p)).clicked() {
+                    if ui.add(ghost_button("Select files", p)).clicked() {
                         if let Some(path) = rfd::FileDialog::new()
-                            .set_title("ffmpeg.exe seç")
+                            .set_title("Select ffmpeg.exe")
                             .add_filter("ffmpeg", &["exe", ""])
                             .pick_file()
                         {
@@ -1364,36 +1356,31 @@ impl ConverterApp {
                                 .unwrap_or_else(|| path.display().to_string());
                         }
                     }
-                    if ui.add(ghost_button("Yolu temizle", p)).clicked() {
+                    if ui.add(ghost_button("Clear path", p)).clicked() {
                         self.settings.ffmpeg_path = None;
                         self.ffmpeg_label = media_conv::find_ffmpeg(None)
                             .map(|path| {
                                 media_conv::version(&path)
                                     .unwrap_or_else(|| path.display().to_string())
                             })
-                            .unwrap_or_else(|| "Bulunamadı (ses/video kapalı)".to_string());
+                            .unwrap_or_else(|| "Not found (audio/video off)".to_string());
                     }
                 });
 
                 ui.add_space(8.0);
                 ui.separator();
-                ui.label(
-                    RichText::new("GÜNCELLEME")
-                        .size(10.5)
-                        .strong()
-                        .color(p.muted),
-                );
+                ui.label(RichText::new("UPDATES").size(10.5).strong().color(p.muted));
                 ui.checkbox(
                     &mut self.settings.check_updates,
-                    "Açılışta yeni sürümü kontrol et",
+                    "Check for updates on startup",
                 );
                 ui.horizontal(|ui| {
-                    if ui.add(ghost_button("Şimdi kontrol et", p)).clicked() {
+                    if ui.add(ghost_button("Check now", p)).clicked() {
                         self.start_update_check(ui.ctx().clone());
                         self.update_open = true;
                     }
                     ui.label(
-                        RichText::new(format!("Mevcut sürüm: {}", update::current_version()))
+                        RichText::new(format!("Current version: {}", update::current_version()))
                             .size(10.0)
                             .color(p.muted),
                     );
@@ -1402,13 +1389,13 @@ impl ConverterApp {
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     if ui
-                        .add_sized([120.0, 32.0], accent_button("Kaydet", p))
+                        .add_sized([120.0, 32.0], accent_button("Save", p))
                         .clicked()
                     {
                         self.settings.save();
                         self.settings_open = false;
                     }
-                    if ui.add(ghost_button("Vazgeç", p)).clicked() {
+                    if ui.add(ghost_button("Cancel", p)).clicked() {
                         self.settings_open = false;
                     }
                 });
@@ -1424,7 +1411,7 @@ impl ConverterApp {
             return;
         }
         let mut open = true;
-        egui::Window::new("Hakkında")
+        egui::Window::new("About")
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -1436,19 +1423,20 @@ impl ConverterApp {
                     ui.add_space(8.0);
                     ui.label(RichText::new(APP_NAME).size(20.0).strong());
                     ui.label(
-                        RichText::new(format!("sürüm {} · MIT lisansı", update::current_version()))
-                            .size(11.0)
-                            .color(p.muted),
+                        RichText::new(format!(
+                            "version {} · MIT license",
+                            update::current_version()
+                        ))
+                        .size(11.0)
+                        .color(p.muted),
                     );
                     ui.add_space(10.0);
                     ui.label(
-                        RichText::new(
-                            "Hafif, hızlı ve tamamen yerel çalışan\ndosya & veri dönüştürücü.",
-                        )
-                        .size(12.5),
+                        RichText::new("Lightweight, fast and fully local\nfile & data converter.")
+                            .size(12.5),
                     );
                     ui.label(
-                        RichText::new("Rust + egui (GPU) · çok iş parçacıklı dönüşüm motoru")
+                        RichText::new("Rust + egui (GPU) · multithreaded conversion engine")
                             .size(10.5)
                             .color(p.muted),
                     );
@@ -1460,24 +1448,22 @@ impl ConverterApp {
                     ui.add_space(10.0);
                     ui.separator();
                     ui.label(
-                        RichText::new("KISAYOLLAR")
+                        RichText::new("SHORTCUTS")
                             .size(10.0)
                             .strong()
                             .color(p.muted),
                     );
                     ui.label(
-                        RichText::new(
-                            "Ctrl+O  dosya ekle · Ctrl+Enter  dönüştür · Ctrl+,  ayarlar",
-                        )
-                        .size(10.5)
-                        .color(p.muted),
+                        RichText::new("Ctrl+O  add files · Ctrl+Enter  convert · Ctrl+,  settings")
+                            .size(10.5)
+                            .color(p.muted),
                     );
                     ui.add_space(8.0);
                     ui.label(
                         RichText::new(
-                            "Görsel: PNG JPG WEBP ICO TIFF BMP GIF SVG\n\
-                             Belge: PDF DOCX TXT MD HTML · Veri: JSON YAML XML CSV XLSX\n\
-                             Ses/Video: MP3 WAV FLAC MP4 MKV AVI GIF · Arşiv: ZIP TAR GZ",
+                            "Images: PNG JPG WEBP ICO TIFF BMP GIF SVG\n\
+                             Documents: PDF DOCX TXT MD HTML · Data: JSON YAML XML CSV XLSX\n\
+                             Audio/Video: MP3 WAV FLAC MP4 MKV AVI GIF · Archives: ZIP TAR GZ",
                         )
                         .size(10.0)
                         .color(p.muted),
@@ -1496,7 +1482,7 @@ impl ConverterApp {
         let mut install_path: Option<PathBuf> = None;
         let mut retry = false;
 
-        egui::Window::new("Güncelleme")
+        egui::Window::new("Updates")
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -1506,27 +1492,27 @@ impl ConverterApp {
                 UpdateStatus::Idle | UpdateStatus::Checking => {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("GitHub sürümleri kontrol ediliyor...");
+                        ui.label("Checking GitHub releases...");
                     });
                 }
                 UpdateStatus::UpToDate => {
-                    ui.label(RichText::new("En son sürümü kullanıyorsunuz.").strong());
+                    ui.label(RichText::new("You are up to date.").strong());
                     ui.label(
-                        RichText::new(format!("Sürüm {}", update::current_version()))
+                        RichText::new(format!("Version {}", update::current_version()))
                             .size(10.5)
                             .color(p.muted),
                     );
                 }
                 UpdateStatus::Available(info) => {
                     ui.label(
-                        RichText::new(format!("Yeni sürüm hazır: {}", info.tag))
+                        RichText::new(format!("New version available: {}", info.tag))
                             .size(16.0)
                             .strong()
                             .color(p.accent),
                     );
                     if !info.published_at.is_empty() {
                         ui.label(
-                            RichText::new(format!("Yayın tarihi: {}", info.published_at))
+                            RichText::new(format!("Released: {}", info.published_at))
                                 .size(10.0)
                                 .color(p.muted),
                         );
@@ -1539,16 +1525,16 @@ impl ConverterApp {
                         });
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui.add(accent_button("İndir ve Yükle", p)).clicked() {
+                        if ui.add(accent_button("Download & Install", p)).clicked() {
                             download_request = Some(info.clone());
                         }
-                        if ui.add(ghost_button("Sürüm sayfası", p)).clicked() {
+                        if ui.add(ghost_button("Release page", p)).clicked() {
                             open_url(&info.page_url);
                         }
                     });
                 }
                 UpdateStatus::Downloading(value) => {
-                    ui.label(RichText::new("Kurulum dosyası indiriliyor...").strong());
+                    ui.label(RichText::new("Downloading installer...").strong());
                     ui.add(
                         egui::ProgressBar::new(*value)
                             .show_percentage()
@@ -1556,7 +1542,7 @@ impl ConverterApp {
                     );
                 }
                 UpdateStatus::Ready(path) => {
-                    ui.label(RichText::new("Kurulum dosyası hazır.").strong());
+                    ui.label(RichText::new("Installer ready.").strong());
                     ui.label(
                         RichText::new(path.display().to_string())
                             .size(10.0)
@@ -1564,26 +1550,19 @@ impl ConverterApp {
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui
-                            .add(accent_button("Yükle ve Yeniden Başlat", p))
-                            .clicked()
-                        {
+                        if ui.add(accent_button("Install & Restart", p)).clicked() {
                             install_path = Some(path.clone());
                         }
-                        if ui.add(ghost_button("Klasörü aç", p)).clicked() {
+                        if ui.add(ghost_button("Open folder", p)).clicked() {
                             engine::reveal(path);
                         }
                     });
                 }
                 UpdateStatus::Failed(error) => {
-                    ui.label(
-                        RichText::new("Güncelleme tamamlanamadı")
-                            .strong()
-                            .color(p.error),
-                    );
+                    ui.label(RichText::new("Update failed").strong().color(p.error));
                     ui.label(RichText::new(error).size(11.0).color(p.muted));
                     ui.add_space(6.0);
-                    if ui.add(ghost_button("Yeniden dene", p)).clicked() {
+                    if ui.add(ghost_button("Retry", p)).clicked() {
                         retry = true;
                     }
                 }
@@ -1657,9 +1636,9 @@ impl ConverterApp {
         let extensions = formats::all_input_extensions();
         let refs: Vec<&str> = extensions.iter().map(|ext| ext.as_str()).collect();
         let mut dialog = rfd::FileDialog::new()
-            .set_title("Dönüştürülecek dosyaları seç")
-            .add_filter("Desteklenen dosyalar", &refs)
-            .add_filter("Tüm dosyalar", &["*"]);
+            .set_title("Select files to convert")
+            .add_filter("Supported files", &refs)
+            .add_filter("All files", &["*"]);
         if let Some(dir) = self.last_dir() {
             dialog = dialog.set_directory(dir);
         }
@@ -1671,7 +1650,7 @@ impl ConverterApp {
     }
 
     fn pick_folder(&mut self) {
-        let mut dialog = rfd::FileDialog::new().set_title("Dosya içeren klasörü seç");
+        let mut dialog = rfd::FileDialog::new().set_title("Select a folder containing files");
         if let Some(dir) = self.last_dir() {
             dialog = dialog.set_directory(dir);
         }
@@ -1681,7 +1660,7 @@ impl ConverterApp {
     }
 
     fn pick_output_dir(&mut self) {
-        let mut dialog = rfd::FileDialog::new().set_title("Çıktı klasörünü seç");
+        let mut dialog = rfd::FileDialog::new().set_title("Choose output folder");
         if let Some(dir) = &self.out_dir {
             dialog = dialog.set_directory(dir);
         }
@@ -1725,7 +1704,7 @@ impl ConverterApp {
 impl Drop for ConverterApp {
     fn drop(&mut self) {
         // Persist the last used quality/threads/theme even if the user closes
-        // the window without pressing "Kaydet".
+        // the window without pressing "Save".
         self.settings.save();
     }
 }
@@ -1937,7 +1916,7 @@ fn file_row(ui: &mut egui::Ui, p: &Palette, file: &FileItem) -> Option<u64> {
                         .path
                         .file_name()
                         .map(|name| name.to_string_lossy().to_string())
-                        .unwrap_or_else(|| "dosya".to_string());
+                        .unwrap_or_else(|| "file".to_string());
                     ui.add(egui::Label::new(RichText::new(name).size(13.0).strong()).truncate());
                     let folder = file
                         .path
@@ -1959,12 +1938,12 @@ fn file_row(ui: &mut egui::Ui, p: &Palette, file: &FileItem) -> Option<u64> {
                 });
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(ghost_button("Sil", p)).clicked() {
+                    if ui.add(ghost_button("Remove", p)).clicked() {
                         remove = Some(file.id);
                     }
                     match &file.status {
                         Status::Ready => {
-                            ui.label(RichText::new("hazır").size(10.5).color(p.muted));
+                            ui.label(RichText::new("ready").size(10.5).color(p.muted));
                         }
                         Status::Running(value) => {
                             let label = format!("{:.0}%", value * 100.0);
@@ -1972,12 +1951,12 @@ fn file_row(ui: &mut egui::Ui, p: &Palette, file: &FileItem) -> Option<u64> {
                         }
                         Status::Done { output, secs } => {
                             ui.label(
-                                RichText::new(format!("tamam · {secs:.1} sn"))
+                                RichText::new(format!("done · {secs:.1} sn"))
                                     .size(10.5)
                                     .color(p.success),
                             );
                             if ui
-                                .add(ghost_button("Aç", p))
+                                .add(ghost_button("Open", p))
                                 .on_hover_text(output.display().to_string())
                                 .clicked()
                             {

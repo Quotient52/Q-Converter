@@ -50,13 +50,13 @@ pub fn check_latest(repo: &str) -> Result<Option<ReleaseInfo>, String> {
     {
         Ok(response) => response,
         Err(ureq::Error::Status(404, _)) => return Ok(None),
-        Err(ureq::Error::Status(code, _)) => return Err(format!("GitHub API {code} döndürdü.")),
-        Err(err) => return Err(format!("Güncelleme sunucusuna ulaşılamadı: {err}")),
+        Err(ureq::Error::Status(code, _)) => return Err(format!("GitHub API returned {code}.")),
+        Err(err) => return Err(format!("Could not reach the update server: {err}")),
     };
 
     let json: serde_json::Value = response
         .into_json()
-        .map_err(|e| format!("Sürüm bilgisi okunamadı: {e}"))?;
+        .map_err(|e| format!("Could not read release info: {e}"))?;
 
     let tag = json["tag_name"].as_str().unwrap_or_default().to_string();
     if tag.is_empty() {
@@ -125,7 +125,7 @@ pub fn download_installer(
         .get(url)
         .set("User-Agent", &format!("Q-Converter/{}", current_version()))
         .call()
-        .map_err(|e| format!("İndirme başlatılamadı: {e}"))?;
+        .map_err(|e| format!("Could not start download: {e}"))?;
 
     let total: u64 = response
         .header("Content-Length")
@@ -145,25 +145,25 @@ pub fn download_installer(
 
     let mut reader = response.into_reader();
     let mut file = std::fs::File::create(&destination)
-        .map_err(|e| format!("Geçici dosya oluşturulamadı: {e}"))?;
+        .map_err(|e| format!("Could not create temp file: {e}"))?;
     let mut buffer = [0u8; 64 * 1024];
     let mut written: u64 = 0;
     loop {
         let read = reader
             .read(&mut buffer)
-            .map_err(|e| format!("İndirme sırasında hata: {e}"))?;
+            .map_err(|e| format!("Download error: {e}"))?;
         if read == 0 {
             break;
         }
         file.write_all(&buffer[..read])
-            .map_err(|e| format!("Dosyaya yazılamadı: {e}"))?;
+            .map_err(|e| format!("Could not write to file: {e}"))?;
         written += read as u64;
         if total > 0 {
             progress((written as f32 / total as f32).clamp(0.0, 1.0));
         }
     }
     file.flush()
-        .map_err(|e| format!("Dosya kapatılamadı: {e}"))?;
+        .map_err(|e| format!("Could not close file: {e}"))?;
     progress(1.0);
     Ok(destination)
 }
@@ -181,14 +181,14 @@ pub fn launch_installer(path: &Path) -> Result<(), String> {
                 "/RESTARTAPPLICATIONS",
             ])
             .spawn()
-            .map_err(|e| format!("Yükleyici başlatılamadı: {e}"))?;
+            .map_err(|e| format!("Could not start installer: {e}"))?;
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
         std::process::Command::new(path)
             .spawn()
-            .map_err(|e| format!("Yükleyici başlatılamadı: {e}"))?;
+            .map_err(|e| format!("Could not start installer: {e}"))?;
         Ok(())
     }
 }

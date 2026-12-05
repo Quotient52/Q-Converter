@@ -1,120 +1,112 @@
 # Q-Converter
 
-> Hafif, hızlı ve kapsamlı **dosya & veri dönüştürücü** masaüstü uygulaması.
-> Rust + [egui](https://github.com/emilk/egui) (GPU/OpenGL) ile yazıldı — Electron yok, webview yok, Qt çalışma zamanı yok.
+> A lightweight, fast, all-in-one **file & data converter** for Windows.
+> Built with Rust + [egui](https://github.com/emilk/egui) (GPU/OpenGL) — no Electron, no webview, no Qt runtime.
 
-**Geliştirici:** Quotient · **Depo:** https://github.com/Quotient52/Q-Converter
+**Maintainer:** Quotient · **Repository:** https://github.com/Quotient52/Q-Converter
 
 ---
 
-## Neden Rust + egui?
+## Why Rust + egui?
 
-| | Q-Converter (Rust/egui) | Electron tabanlı dönüştürücüler |
+| | Q-Converter | Electron-based converters |
 |---|---|---|
-| Kurulum boyutu | ~12–18 MB (tek `.exe`) | 150–250 MB |
-| Boşta RAM | ~40–60 MB | 300–600 MB |
-| Başlangıç süresi | < 1 sn | 2–5 sn |
-| Arayüz | GPU ile çizilen 60 fps | HTML/DOM |
-| Ek çalışma zamanı | Windows DLL'leri | Chromium + Node.js |
+| Install size | ~13 MB single `.exe` (+ 6 MB installer) | 150–250 MB |
+| Idle RAM | ~40–60 MB | 300–600 MB |
+| Startup | under 1 second | 2–5 seconds |
+| Renderer | GPU-accelerated immediate mode | HTML/DOM |
+| Extra runtime | none | Chromium + Node.js |
 
-Dönüşüm işleri **iş parçacığı havuzunda** (varsayılan: mantıksal çekirdek sayısı, en fazla 8) çalışır; büyük dosyalarda arayüz donmaz. Görsel kodlama/kod çözme `image` + `resvg` (saf Rust), ses/video `ffmpeg` üzerinden çok çekirdekli yapılır.
+Conversions run on a **worker thread pool** (default: logical cores, max 8), so the UI never freezes. Images are encoded with `image` + `resvg` (pure Rust); audio/video is delegated to a local FFmpeg binary.
 
 ---
 
-## Özellikler
+## Features
 
-- **Sürükle-bırak** ve “Bilgisayardan Dosya Seç” / “Klasör Seç”
-- **Simple / Advanced mod**: Simple yalnızca “neyi neye” dönüştürür; Advanced tüm ince ayarları açar
-- **Animasyonlu modern arayüz**: gradient butonlar, yumuşak geçişler, canlı ilerleme çubukları, ambient glow
-- **Sistem fontu** (Windows’ta Segoe UI): hem arayüzde hem PDF çıktısında tam Türkçe karakter desteği
-- **Toplu dönüşüm** (500 dosyaya kadar), her dosya için canlı yüzdelik ilerleme
-- **Modern arayüz**: koyu/açık tema, 5 vurgu rengi, yuvarlatılmış köşeler, yumuşak geçişler
-- **Çoklu iş parçacığı**: arayüz hiç donmaz, ilerleme `mpsc` kanalları ile akar
-- **Ayarlar** `%APPDATA%\Q-Converter\settings.json` içinde saklanır
-- **GitHub Releases otomatik güncelleme**: sürüm kontrolü + sessiz kurulum
-- **Windows bağlam menüsü** (“Q-Converter ile aç”) ve komut satırı dosya argümanları
-- **Kırpma (crash) günlüğü**: `%APPDATA%\Q-Converter\crash.log`
+- **Drag & drop**, “Choose Files” and “Choose Folder”
+- **Simple / Advanced modes** — Simple only asks *what to what*; Advanced exposes every knob
+- **Animated modern UI** — gradient call-to-action, smooth transitions, live progress, ambient glow, dark/light theme, 5 accent colours
+- **System font** (Segoe UI on Windows) used both in the UI and **embedded into generated PDFs**, giving full Turkish/Unicode support
+- **Batch conversion** (up to 500 files) with per-file progress bars
+- **Settings** persisted in `%APPDATA%\Q-Converter\settings.json`
+- **GitHub Releases auto-update** — version check, download, silent install
+- **Explorer context menu** (“Open with Q-Converter”) and command-line file arguments
+- **Crash log** at `%APPDATA%\Q-Converter\crash.log`
 
-### Desteklenen dönüşümler
+### Supported conversions
 
-| Kategori | Kaynak | Hedef |
+| Category | Input | Output |
 |---|---|---|
-| **Görsel** | PNG, JPG/JPEG, WEBP, BMP, GIF, TIFF, ICO, SVG, TGA, PNM, QOI | PNG, JPG, WEBP, BMP, GIF, TIFF, ICO, TGA, PNM, QOI, SVG\*, **PDF** |
-| **Belge** | PDF, DOCX, TXT, MD, HTML, RTF | PDF, TXT, MD, HTML, DOCX |
-| **Veri / Tablo** | JSON, YAML, XML, CSV, TSV, XLSX, XLS, XLSB, ODS | JSON, YAML, XML, CSV, TSV, XLSX |
-| **Ses / Video** | MP3, WAV, FLAC, AAC, M4A, OGG, OPUS, MP4, MKV, AVI, MOV, WEBM, WMV, FLV, TS, GIF | MP3, WAV, FLAC, AAC, M4A, OGG, OPUS, MP4, MKV, WEBM, AVI, MOV, GIF, PNG/JPG (kare) |
-| **Arşiv** | ZIP, JAR, TAR, TAR.GZ, TGZ, GZ | ZIP, TAR, TAR.GZ + **çıkarma** (zip-slip korumalı) |
+| **Images** | PNG, JPG/JPEG, WEBP, BMP, GIF, TIFF, ICO, SVG, TGA, PNM, QOI | PNG, JPG, WEBP, BMP, GIF, TIFF, ICO, TGA, PNM, QOI, SVG\*, **PDF** |
+| **Documents** | PDF, DOCX, TXT, MD, HTML, RTF | PDF, TXT, MD, HTML, DOCX |
+| **Data / Tables** | JSON, YAML, XML, CSV, TSV, XLSX, XLS, XLSB, ODS | JSON, YAML, XML, CSV, TSV, XLSX |
+| **Audio / Video** | MP3, WAV, FLAC, AAC, M4A, OGG, OPUS, MP4, MKV, AVI, MOV, WEBM, WMV, FLV, TS, GIF | MP3, WAV, FLAC, AAC, M4A, OGG, OPUS, MP4, MKV, WEBM, AVI, MOV, GIF, PNG/JPG frame |
+| **Archives** | ZIP, JAR, TAR, TAR.GZ, TGZ, GZ | ZIP, TAR, TAR.GZ + **extraction** (zip-slip safe) |
 
-\* Raster → SVG dönüşümü PNG'yi base64 `<image>` olarak gömen **geçerli bir SVG** üretir (sahte vektörleştirme yapmaz).
+\* Raster → SVG wraps the PNG in a base64 `<image>` inside a valid SVG document (no fake vectorisation).
 
-Görsel dönüşümlerinde isteğe bağlı **yeniden boyutlandırma** (en uzun kenar) ve **kalite** ayarı, seste **bit hızı**, videoda **CRF**, arşivlerde **sıkıştırma seviyesi** bulunur.
+Image conversions support optional **resizing** (longest edge) and **quality**; audio supports **bitrate**, video **CRF**, archives a **compression level**.
 
 ---
 
-## Mimari
+## Architecture
 
 ```
 src/
-├── main.rs              # pencere, ikon, panic günlüğü, CLI argümanları
-├── app.rs               # egui arayüzü + iş kuyruğu + sürükle-bırak
-├── theme.rs             # renk paleti, tipografi, widget stilleri
-├── settings.rs          # JSON ayarlar (%APPDATA%)
-├── update.rs            # GitHub Releases kontrolü + indirme + sessiz kurulum
-├── formats.rs           # biçim kayıt tablosu (kategori, kaynak/hedef)
+├── main.rs              # window, icon, panic log, CLI file arguments
+├── app.rs               # egui UI, job queue, drag & drop, Simple/Advanced modes
+├── theme.rs             # palette, typography, animated widgets, glows
+├── fonts.rs             # system font discovery (UI + PDF embedding)
+├── settings.rs          # JSON settings (%APPDATA%)
+├── update.rs            # GitHub Releases check + download + silent install
+├── formats.rs           # format registry (categories, sources, targets)
 └── engine/
-    ├── mod.rs           # JobSpec, dönüşüm dağıtıcısı, çıktı adlandırma
-    ├── image_conv.rs    # image + resvg + PDF gömme
-    ├── doc_conv.rs      # PDF/DOCX/TXT/MD/HTML/RTF metin çıkarımı
-    ├── docx.rs          # bağımlılıksız DOCX okuyucu/yazıcı (zip + XML)
-    ├── pdf_writer.rs    # ~250 satırlık PDF üreteci (metin + JPEG sayfa)
-    ├── html_md.rs       # Markdown ⇄ HTML ⇄ düz metin
+    ├── mod.rs           # JobSpec, dispatcher, collision-free output names
+    ├── image_conv.rs    # image + resvg + PDF embedding
+    ├── doc_conv.rs      # PDF/DOCX/TXT/MD/HTML/RTF text extraction
+    ├── docx.rs          # dependency-free DOCX reader/writer (zip + XML)
+    ├── pdf_font.rs      # minimal TrueType parser (cmap/hmtx metrics)
+    ├── pdf_writer.rs    # A4 PDF writer: Type0 embedded font + JPEG pages
+    ├── html_md.rs       # Markdown ⇄ HTML ⇄ plain text
     ├── data_conv.rs     # JSON ⇄ YAML ⇄ XML ⇄ CSV/TSV ⇄ XLSX
-    ├── media_conv.rs    # ffmpeg sarmalayıcı + gerçek ilerleme takibi
-    ├── archive_conv.rs  # ZIP/TAR/GZ okuma-yazma ve güvenli çıkarma
-    └── text_util.rs     # UTF-8/UTF-16/CP1254 kod çözme, satır sarma
+    ├── media_conv.rs    # FFmpeg wrapper with real progress parsing
+    ├── archive_conv.rs  # ZIP/TAR/GZ read-write and safe extraction
+    └── text_util.rs     # UTF-8/UTF-16/CP1254 decoding, wrapping
 ```
 
-İş akışı:
+Flow: `app.rs` builds a `JobSpec` per file → worker threads call `engine::run_job` → progress is streamed over an `mpsc` channel → the UI polls it every frame.
 
-1. `app.rs` dosyaları listeye ekler, hedef biçimi belirler.
-2. “Dönüştür” → her dosya için `JobSpec` üretilir ve `mpsc` kuyruğuna yazılır.
-3. N adet worker thread `engine::run_job` çağırır, ilerlemeyi kanaldan gönderir.
-4. UI her karede kanalı boşaltır, satır bazlı ilerleme çubuklarını günceller.
 
 ---
 
-## Gereksinimler
+## Requirements
 
-| Araç | Sürüm | Not |
+| Tool | Version | Notes |
 |---|---|---|
-| Rust | 1.80+ (stable) | `rustup` ile kurulur |
-| Windows | 10/11 | MSVC araç zinciri önerilir |
-| FFmpeg | 6+ | **Yalnızca ses/video için**, isteğe bağlı |
-| Inno Setup | 6 | Yalnızca `Setup.exe` üretmek için |
-
-FFmpeg kurulumu:
+| Rust | 1.80+ (stable) | install with `rustup` |
+| Windows | 10 / 11 | MSVC toolchain recommended |
+| FFmpeg | 6+ | **audio/video only**, optional |
+| Inno Setup | 6 | only for building `Setup.exe` |
 
 ```powershell
 winget install Gyan.FFmpeg
-# veya: https://www.gyan.dev/ffmpeg/builds/ adresinden indirip PATH'e ekleyin
 ```
 
-Uygulama FFmpeg'i şu sırayla arar: ayarlardaki yol → `PATH` → uygulamanın yanındaki `ffmpeg.exe` / `ffmpeg\bin\ffmpeg.exe`.
+FFmpeg lookup order: path from Settings → `PATH` → `ffmpeg.exe` next to the app / `ffmpeg\bin\ffmpeg.exe`.
 
 ---
 
-## Derleme
+## Build
 
-### 1) MSVC ile (önerilen)
+### MSVC (recommended, used by CI)
 
 ```powershell
-# Visual Studio Build Tools + "Desktop development with C++" kurulu olmalı
 rustup default stable-x86_64-pc-windows-msvc
 cargo build --release
-# çıktı: target\release\q-converter.exe
+# output: target\release\q-converter.exe
 ```
 
-### 2) MSYS2 / MinGW ile (bu depoda doğrulanan yol)
+### MSYS2 / MinGW (verified configuration)
 
 ```powershell
 rustup default stable-x86_64-pc-windows-gnu
@@ -122,16 +114,16 @@ $env:Path = "C:\msys64\ucrt64\bin;$env:Path"   # gcc + windres
 cargo build --release
 ```
 
-> Depodaki `.cargo/config.toml` GNU hedefi için `gcc` linker'ını seçer. MSVC ile derliyorsanız bu dosyayı silebilirsiniz.
+> `.cargo/config.toml` selects `gcc` as the linker for the GNU target. Delete it when building with MSVC.
 
-### Geliştirme modunda çalıştırma
+### Development
 
 ```powershell
 cargo run
-cargo test          # birim testleri (PDF, DOCX, CSV/XLSX, arşiv, sürüm…)
+cargo test        # 44 unit tests (PDF, DOCX, CSV/XLSX, archives, fonts, ...)
 ```
 
-İkonu yeniden üretmek için:
+Regenerate the app icon:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\make-icon.ps1
@@ -139,82 +131,64 @@ powershell -ExecutionPolicy Bypass -File tools\make-icon.ps1
 
 ---
 
-## Paketleme (`Setup.exe`)
+## Packaging (`Setup.exe`)
 
 ```powershell
 cargo build --release
-
-# Inno Setup 6 kurulu olmalı: winget install JRSoftware.InnoSetup
-$env:QCONV_VERSION = "1.0.0"
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\q-converter.iss
-# çıktı: installer\Output\Q-Converter-1.0.0-Setup.exe
+$env:QCONV_VERSION = "1.1.0"
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\q-converter.iss
+# output: installer\Output\Q-Converter-1.1.0-Setup.exe
 ```
 
-Kurulum: `q-converter.exe`, kısayollar, isteğe bağlı masaüstü simgesi ve “Q-Converter ile aç” sağ tık menüsü. Yönetici izni gerekmez (kullanıcı dizinine kurulur).
+The installer ships `q-converter.exe`, shortcuts, an optional desktop icon and an “Open with Q-Converter” context-menu entry. No administrator rights are required (per-user install).
 
 ---
 
-## Otomatik güncelleme
+## Auto-update
 
-- Uygulama açılışta (ayarlardan kapatılabilir) veya “Güncelleme” düğmesiyle
-  `https://api.github.com/repos/Quotient52/Q-Converter/releases/latest` adresini sorgular.
-- `tag_name` yerel sürümden büyükse sürüm notları gösterilir.
-- “İndir ve Yükle” → `*-Setup.exe` varlığı geçici dizine indirilir (ilerleme çubuklu) →
-  Inno Setup sessiz modda (`/VERYSILENT /CLOSEAPPLICATIONS /NORESTART`) başlatılır ve uygulama kapanır.
+- On startup (unless disabled in Settings) or via the **Updates** button, the app calls
+  `https://api.github.com/repos/Quotient52/Q-Converter/releases/latest`.
+- If `tag_name` is newer than the running version, release notes are shown.
+- **Download & Install** fetches the `*-Setup.exe` asset into the temp folder (with progress),
+  then launches Inno Setup silently (`/VERYSILENT /CLOSEAPPLICATIONS /NORESTART`) and exits.
 
-Yeni sürüm yayınlamak için tek gereken etiketi göndermek:
+Publishing a new version is just a tag:
 
 ```powershell
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
-`.github/workflows/release.yml` testleri çalıştırır, release derlemesini alır, Inno Setup ile
-`Q-Converter-<sürüm>-Setup.exe` üretir ve GitHub Releases'e yükler. `ci.yml` ise her
-push/PR'da format, clippy, test ve release derlemesini doğrular.
+`.github/workflows/release.yml` runs the tests, builds the release binary, produces
+`Q-Converter-<version>-Setup.exe` with Inno Setup and attaches both files to the GitHub Release.
+`.github/workflows/ci.yml` validates formatting, clippy, tests and the release build on every push/PR.
 
 ---
 
-## Ayarlar ve dosyalar
+## Settings & files
 
-| Yol | İçerik |
+| Path | Content |
 |---|---|
-| `%APPDATA%\Q-Converter\settings.json` | tema, vurgu rengi, thread sayısı, kalite, FFmpeg yolu |
-| `%APPDATA%\Q-Converter\crash.log` | beklenmedik hata günlüğü |
+| `%APPDATA%\Q-Converter\settings.json` | theme, accent, worker threads, quality, FFmpeg path, mode |
+| `%APPDATA%\Q-Converter\crash.log` | unexpected error log |
 
-Ayarlar insan tarafından okunabilir JSON'dur; silmek uygulamayı fabrika ayarlarına döndürür.
-
----
-
-## Sınırlamalar (şeffaflık)
-
-- **PDF üretimi**: sistem TrueType fontu (Windows’ta Segoe UI) PDF’e gömülür (Type0/Identity-H + ToUnicode).
-  Böylece `ş, ğ, ı, İ, ç, ö, ü, ₺` dahil tüm karakterler doğru yazılır, metin seçilebilir/aranabilir olur.
-  Sistem fontu bulunamazsa eski Helvetica/WinAnsi yolu (transliterasyon) devreye girer.
-- **DOCX**: metin/paragraf düzeyinde dönüşüm yapılır (tablo, resim, stil aktarılmaz).
-- **PDF → DOCX/TXT**: yalnızca gömülü metin katmanı çıkarılır; taranmış PDF'lerde boş çıkar.
-- **Arşivler**: ZIP, TAR, TAR.GZ desteklenir; 7z/RAR için harici araç gerekir.
-- **Ses/Video**: FFmpeg kurulu değilse kategori kapalıdır; arayüz bunu bildirir.
-- **Animasyonlu GIF**: durağan görsel çıktılarında ilk kare kullanılır.
+Settings are human-readable JSON; deleting the file restores defaults.
 
 ---
 
-## GitHub'a gönderme
+## Notes & limitations
 
-Depo bu makinede `main` dalı ve ilk commit ile hazır:
-
-```powershell
-git remote add origin https://github.com/Quotient52/Q-Converter.git
-git push -u origin main
-
-# İlk sürümü yayınla (CI Setup.exe üretir ve Release'e ekler)
-git tag v1.0.0
-git push origin v1.0.0
-```
+- **PDF output** embeds the system TrueType font (Segoe UI on Windows) as a Type0/Identity-H font with a
+  ToUnicode map. Turkish characters (`ş ğ ı İ ç ö ü ₺`) are written correctly and text stays selectable.
+  If no system font is found, a Helvetica/WinAnsi transliteration fallback is used.
+- **DOCX** conversion is text/paragraph level (tables, images and styles are not carried over).
+- **PDF → DOCX/TXT** extracts the embedded text layer only; scanned PDFs need OCR.
+- **Archives**: ZIP, TAR and TAR.GZ; 7z/RAR require an external tool.
+- **Audio/Video**: disabled when FFmpeg is not installed; the UI shows this status.
+- **Animated GIF**: still-image targets use the first frame.
 
 ---
 
-## Lisans
+## License
 
-MIT — ayrıntılar için [LICENSE](LICENSE).
-
+MIT — see [LICENSE](LICENSE).

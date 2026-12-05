@@ -5,7 +5,7 @@ use std::path::Path;
 /// Read a text file, auto-detecting UTF-8 (with or without BOM), UTF-16 and
 /// falling back to Windows-1254 (Turkish) for legacy files.
 pub fn read_text(path: &Path) -> Result<String, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("Dosya okunamadı: {e}"))?;
+    let bytes = std::fs::read(path).map_err(|e| format!("Could not read file: {e}"))?;
     Ok(decode_bytes(&bytes))
 }
 

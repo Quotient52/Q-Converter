@@ -13,16 +13,17 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 /// Extract the plain text of a `.docx` file. Paragraphs are separated by `\n`.
 pub fn extract_text(path: &Path) -> Result<String, String> {
-    let file = std::fs::File::open(path).map_err(|e| format!("DOCX açılamadı: {e}"))?;
-    let mut archive = ZipArchive::new(file).map_err(|e| format!("DOCX arşivi okunamadı: {e}"))?;
+    let file = std::fs::File::open(path).map_err(|e| format!("Could not open DOCX: {e}"))?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|e| format!("Could not read DOCX archive: {e}"))?;
     let mut xml = String::new();
     {
         let mut entry = archive
             .by_name("word/document.xml")
-            .map_err(|_| "Geçersiz DOCX: word/document.xml bulunamadı.".to_string())?;
+            .map_err(|_| "Invalid DOCX: word/document.xml not found.".to_string())?;
         entry
             .read_to_string(&mut xml)
-            .map_err(|e| format!("DOCX içeriği okunamadı: {e}"))?;
+            .map_err(|e| format!("Could not read DOCX content: {e}"))?;
     }
     Ok(document_xml_to_text(&xml))
 }
@@ -105,7 +106,7 @@ fn normalize(text: &str) -> String {
 
 /// Create a `.docx` from plain text (one Word paragraph per text block).
 pub fn write_docx(text: &str, output: &Path) -> Result<(), String> {
-    let file = std::fs::File::create(output).map_err(|e| format!("DOCX oluşturulamadı: {e}"))?;
+    let file = std::fs::File::create(output).map_err(|e| format!("Could not create DOCX: {e}"))?;
     let mut zip = ZipWriter::new(file);
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
@@ -125,7 +126,7 @@ pub fn write_docx(text: &str, output: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
     zip.finish()
-        .map_err(|e| format!("DOCX kapatılamadı: {e}"))?;
+        .map_err(|e| format!("Could not close DOCX: {e}"))?;
     Ok(())
 }
 

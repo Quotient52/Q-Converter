@@ -25,11 +25,11 @@ impl Category {
     /// Human readable name shown in the sidebar.
     pub fn label(self) -> &'static str {
         match self {
-            Category::Image => "Görseller",
-            Category::Document => "Belgeler",
-            Category::Data => "Veri & Tablo",
-            Category::Media => "Ses & Video",
-            Category::Archive => "Arşivler",
+            Category::Image => "Images",
+            Category::Document => "Documents",
+            Category::Data => "Data & Tables",
+            Category::Media => "Audio & Video",
+            Category::Archive => "Archives",
         }
     }
 
@@ -51,7 +51,7 @@ impl Category {
             Category::Document => "PDF, Word, TXT, Markdown, HTML",
             Category::Data => "JSON, YAML, XML, CSV, Excel",
             Category::Media => "MP3, WAV, FLAC, MP4, MKV, AVI, GIF",
-            Category::Archive => "ZIP, TAR, TAR.GZ arşivleri",
+            Category::Archive => "ZIP, TAR, TAR.GZ archives",
         }
     }
 

@@ -77,13 +77,13 @@ pub struct JobSpec {
 /// failure so the UI can show it verbatim.
 pub fn run_job(spec: &JobSpec, progress: ProgressFn<'_>) -> Result<(), String> {
     if !spec.input.is_file() {
-        return Err(format!("Dosya bulunamadı: {}", spec.input.display()));
+        return Err(format!("File not found: {}", spec.input.display()));
     }
 
     let src_ext = formats::extension(&spec.input);
     let dst_ext = formats::extension(&spec.output);
     if src_ext.is_empty() {
-        return Err("Dosyanın uzantısı yok, biçim belirlenemedi.".to_string());
+        return Err("File has no extension; format could not be determined.".to_string());
     }
 
     if spec.options.archive_extract {
@@ -95,14 +95,12 @@ pub fn run_job(spec: &JobSpec, progress: ProgressFn<'_>) -> Result<(), String> {
                 progress,
             );
         }
-        return Err(
-            "Arşiv çıkarma modu yalnızca ZIP, TAR ve GZ dosyaları için geçerlidir.".to_string(),
-        );
+        return Err("Extract mode only works with ZIP, TAR and GZ files.".to_string());
     }
 
     let handler = formats::handler_for(&src_ext, &dst_ext).ok_or_else(|| {
         format!(
-            "{} -> {} dönüşümü desteklenmiyor.",
+            "{} -> {} conversion is not supported.",
             formats::label(&src_ext),
             formats::label(&dst_ext)
         )
@@ -111,7 +109,7 @@ pub fn run_job(spec: &JobSpec, progress: ProgressFn<'_>) -> Result<(), String> {
     if let Some(parent) = spec.output.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)
-                .map_err(|e| format!("Çıktı klasörü oluşturulamadı: {e}"))?;
+                .map_err(|e| format!("Could not create output folder: {e}"))?;
         }
     }
 

@@ -53,14 +53,16 @@ pub fn convert(
             progress(0.8);
             pdf_writer::write_text_pdf(&text, &title, dst)
         }
-        other => Err(format!("Belge dönüşümü .{other} için desteklenmiyor.")),
+        other => Err(format!("Document conversion to .{other} is not supported.")),
     }
 }
 
 /// Pull plain text out of any supported document type.
 pub fn extract_text(src: &Path, src_ext: &str) -> Result<String, String> {
     match src_ext {
-        "pdf" => pdf_extract::extract_text(src).map_err(|e| format!("PDF metni çıkarılamadı: {e}")),
+        "pdf" => {
+            pdf_extract::extract_text(src).map_err(|e| format!("Could not extract PDF text: {e}"))
+        }
         "docx" => docx::extract_text(src),
         "html" | "htm" | "xhtml" => Ok(html_md::html_to_text(&read_text(src)?)),
         "md" | "markdown" => Ok(md_to_plain(&read_text(src)?)),
@@ -70,7 +72,7 @@ pub fn extract_text(src: &Path, src_ext: &str) -> Result<String, String> {
 }
 
 fn write_text(dst: &Path, text: &str) -> Result<(), String> {
-    std::fs::write(dst, text.as_bytes()).map_err(|e| format!("Dosya yazılamadı: {e}"))
+    std::fs::write(dst, text.as_bytes()).map_err(|e| format!("Could not write file: {e}"))
 }
 
 /// Extremely small RTF to text converter (control words, groups and escapes).

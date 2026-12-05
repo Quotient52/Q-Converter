@@ -44,16 +44,16 @@ pub fn convert(
     match (src_ext, dst_ext) {
         ("json", "yaml" | "yml") => {
             let value = read_json(src)?;
-            let yaml =
-                serde_yaml::to_string(&value).map_err(|e| format!("YAML üretilemedi: {e}"))?;
+            let yaml = serde_yaml::to_string(&value)
+                .map_err(|e| format!("Could not generate YAML: {e}"))?;
             write(dst, &yaml)
         }
         ("yaml" | "yml", "json") => {
             let raw = crate::engine::text_util::read_text(src)?;
             let yaml: serde_yaml::Value =
-                serde_yaml::from_str(&raw).map_err(|e| format!("YAML okunamadı: {e}"))?;
+                serde_yaml::from_str(&raw).map_err(|e| format!("Could not read YAML: {e}"))?;
             let json = serde_json::to_string_pretty(&yaml_to_json(&yaml))
-                .map_err(|e| format!("JSON üretilemedi: {e}"))?;
+                .map_err(|e| format!("Could not generate JSON: {e}"))?;
             write(dst, &json)
         }
         ("json", "xml") => {
@@ -66,7 +66,7 @@ pub fn convert(
             write(
                 dst,
                 &serde_json::to_string_pretty(&value)
-                    .map_err(|e| format!("JSON üretilemedi: {e}"))?,
+                    .map_err(|e| format!("Could not generate JSON: {e}"))?,
             )
         }
         ("json", "csv" | "tsv") => {
@@ -77,7 +77,7 @@ pub fn convert(
         ("yaml" | "yml", "csv" | "tsv") => {
             let raw = crate::engine::text_util::read_text(src)?;
             let yaml: serde_yaml::Value =
-                serde_yaml::from_str(&raw).map_err(|e| format!("YAML okunamadı: {e}"))?;
+                serde_yaml::from_str(&raw).map_err(|e| format!("Could not read YAML: {e}"))?;
             let table = json_to_table(&yaml_to_json(&yaml))?;
             write(dst, &table_to_delimited(&table, delimiter_for(dst_ext)))
         }
@@ -86,13 +86,13 @@ pub fn convert(
             write(
                 dst,
                 &serde_json::to_string_pretty(&table_to_json(&table))
-                    .map_err(|e| format!("JSON üretilemedi: {e}"))?,
+                    .map_err(|e| format!("Could not generate JSON: {e}"))?,
             )
         }
         ("csv" | "tsv", "yaml" | "yml") => {
             let table = read_delimited(src, delimiter_for(src_ext))?;
             let yaml = serde_yaml::to_string(&table_to_json(&table))
-                .map_err(|e| format!("YAML üretilemedi: {e}"))?;
+                .map_err(|e| format!("Could not generate YAML: {e}"))?;
             write(dst, &yaml)
         }
         ("csv", "tsv") | ("tsv", "csv") => {
@@ -108,7 +108,7 @@ pub fn convert(
             write(
                 dst,
                 &serde_json::to_string_pretty(&table_to_json(&table))
-                    .map_err(|e| format!("JSON üretilemedi: {e}"))?,
+                    .map_err(|e| format!("Could not generate JSON: {e}"))?,
             )
         }
         ("xlsx" | "xls" | "xlsm" | "xlsb" | "ods", "yaml" | "yml") => {
@@ -116,7 +116,7 @@ pub fn convert(
             write(
                 dst,
                 &serde_yaml::to_string(&table_to_json(&table))
-                    .map_err(|e| format!("YAML üretilemedi: {e}"))?,
+                    .map_err(|e| format!("Could not generate YAML: {e}"))?,
             )
         }
         ("csv" | "tsv" | "json" | "yaml" | "yml", "xlsx") => {
@@ -124,8 +124,8 @@ pub fn convert(
                 "json" => json_to_table(&read_json(src)?)?,
                 "yaml" | "yml" => {
                     let raw = crate::engine::text_util::read_text(src)?;
-                    let yaml: serde_yaml::Value =
-                        serde_yaml::from_str(&raw).map_err(|e| format!("YAML okunamadı: {e}"))?;
+                    let yaml: serde_yaml::Value = serde_yaml::from_str(&raw)
+                        .map_err(|e| format!("Could not read YAML: {e}"))?;
                     json_to_table(&yaml_to_json(&yaml))?
                 }
                 ext => read_delimited(src, delimiter_for(ext))?,
@@ -133,12 +133,12 @@ pub fn convert(
             progress(0.5);
             write_xlsx(&table, dst)
         }
-        (a, b) => Err(format!("{a} -> {b} veri dönüşümü desteklenmiyor.")),
+        (a, b) => Err(format!("{a} -> {b} data conversion is not supported.")),
     }
 }
 
 fn write(dst: &Path, content: &str) -> Result<(), String> {
-    std::fs::write(dst, content.as_bytes()).map_err(|e| format!("Dosya yazılamadı: {e}"))
+    std::fs::write(dst, content.as_bytes()).map_err(|e| format!("Could not write file: {e}"))
 }
 
 fn delimiter_for(ext: &str) -> char {
@@ -150,7 +150,7 @@ fn delimiter_for(ext: &str) -> char {
 
 fn read_json(src: &Path) -> Result<serde_json::Value, String> {
     let raw = crate::engine::text_util::read_text(src)?;
-    serde_json::from_str(&raw).map_err(|e| format!("JSON okunamadı: {e}"))
+    serde_json::from_str(&raw).map_err(|e| format!("Could not read JSON: {e}"))
 }
 
 fn read_delimited(src: &Path, delimiter: char) -> Result<Table, String> {
@@ -299,7 +299,7 @@ fn json_to_table(value: &serde_json::Value) -> Result<Table, String> {
                 rows: vec![row],
             })
         }
-        _ => Err("JSON kökü bir nesne veya dizi olmalı.".to_string()),
+        _ => Err("JSON root must be an object or array.".to_string()),
     }
 }
 
@@ -449,7 +449,7 @@ fn sanitize_xml_name(name: &str) -> String {
 fn xml_to_json(raw: &str) -> Result<serde_json::Value, String> {
     use serde_json::Value;
     let document =
-        roxmltree::Document::parse(raw).map_err(|e| format!("XML ayrıştırılamadı: {e}"))?;
+        roxmltree::Document::parse(raw).map_err(|e| format!("Could not parse XML: {e}"))?;
     let root = document.root_element();
     // Keep the root element name so JSON -> XML -> JSON round-trips.
     let mut map = serde_json::Map::new();
@@ -506,15 +506,16 @@ fn element_to_json(node: roxmltree::Node) -> serde_json::Value {
 }
 
 fn read_spreadsheet(src: &Path) -> Result<Table, String> {
-    let mut workbook = open_workbook_auto(src).map_err(|e| format!("Tablo açılamadı: {e}"))?;
+    let mut workbook =
+        open_workbook_auto(src).map_err(|e| format!("Could not open spreadsheet: {e}"))?;
     let sheet_names = workbook.sheet_names().to_owned();
     let sheet = sheet_names
         .first()
         .cloned()
-        .ok_or_else(|| "Çalışma kitabında sayfa bulunamadı.".to_string())?;
+        .ok_or_else(|| "No worksheet found in the workbook.".to_string())?;
     let range = workbook
         .worksheet_range(&sheet)
-        .map_err(|e| format!("Sayfa okunamadı: {e}"))?;
+        .map_err(|e| format!("Could not read worksheet: {e}"))?;
 
     let mut rows: Vec<Vec<String>> = Vec::new();
     for row in range.rows() {
@@ -551,7 +552,7 @@ fn write_xlsx(table: &Table, dst: &Path) -> Result<(), String> {
         for (column, header) in table.headers.iter().enumerate() {
             sheet
                 .write_string(0, column as u16, header.as_str())
-                .map_err(|e| format!("Excel yazılamadı: {e}"))?;
+                .map_err(|e| format!("Could not write Excel: {e}"))?;
         }
         for (row_index, row) in table.rows.iter().enumerate() {
             for (column, cell) in row.iter().enumerate() {
@@ -562,19 +563,19 @@ fn write_xlsx(table: &Table, dst: &Path) -> Result<(), String> {
                     if let Ok(number) = trimmed.parse::<f64>() {
                         sheet
                             .write_number(r, c, number)
-                            .map_err(|e| format!("Excel yazılamadı: {e}"))?;
+                            .map_err(|e| format!("Could not write Excel: {e}"))?;
                         continue;
                     }
                 }
                 sheet
                     .write_string(r, c, cell.as_str())
-                    .map_err(|e| format!("Excel yazılamadı: {e}"))?;
+                    .map_err(|e| format!("Could not write Excel: {e}"))?;
             }
         }
     }
     workbook
         .save(dst)
-        .map_err(|e| format!("Excel dosyası kaydedilemedi: {e}"))
+        .map_err(|e| format!("Could not save Excel file: {e}"))
 }
 
 #[cfg(test)]

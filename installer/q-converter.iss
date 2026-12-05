@@ -17,14 +17,14 @@
 ; developer). Falls back to 1.0.0 for ad-hoc local builds.
 #define MyAppVersion GetEnv("QCONV_VERSION")
 #if MyAppVersion == ""
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.1.0"
 #endif
 
 [Setup]
 AppId={{9D2F6B1C-4E71-4C8A-9C51-7B4A2F0E6D18}
 AppName={#MyAppName}
-AppVersion={#QCONV_VERSION}
-AppVerName={#MyAppName} {#QCONV_VERSION}
+AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
@@ -34,7 +34,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 OutputDir=Output
-OutputBaseFilename=Q-Converter-{#QCONV_VERSION}-Setup
+OutputBaseFilename=Q-Converter-{#MyAppVersion}-Setup
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
@@ -51,8 +51,8 @@ MinVersion=10.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Setup
 VersionInfoProductName={#MyAppName}
-VersionInfoProductVersion={#QCONV_VERSION}
-VersionInfoVersion={#QCONV_VERSION}.0
+VersionInfoProductVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}.0
 
 [Languages]
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
@@ -60,7 +60,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "contextmenu"; Description: "Windows sag tik menusune 'Q-Converter ile ac' ekle"; GroupDescription: "Windows tümleşmesi:"
+Name: "contextmenu"; Description: "Windows sag tik menusune 'Q-Converter ile ac' ekle"; GroupDescription: "Windows tÃ¼mleÅŸmesi:"
 
 [Files]
 Source: "..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -79,3 +79,4 @@ Root: HKCU; Subkey: "Software\Classes\*\shell\QConverter\command"; ValueType: st
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+

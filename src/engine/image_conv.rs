@@ -29,7 +29,7 @@ pub fn convert(
     let image = if src_ext == "svg" {
         rasterize_svg(src, options.max_image_size)?
     } else {
-        image::open(src).map_err(|e| format!("Görsel okunamadı: {e}"))?
+        image::open(src).map_err(|e| format!("Could not read image: {e}"))?
     };
     progress(0.55);
 
@@ -46,10 +46,10 @@ pub fn convert(
 }
 
 fn rasterize_svg(path: &Path, max_size: u32) -> Result<DynamicImage, String> {
-    let data = std::fs::read(path).map_err(|e| format!("SVG okunamadı: {e}"))?;
+    let data = std::fs::read(path).map_err(|e| format!("Could not read SVG: {e}"))?;
     let options = resvg::usvg::Options::default();
     let tree = resvg::usvg::Tree::from_data(&data, &options)
-        .map_err(|e| format!("SVG ayrıştırılamadı: {e}"))?;
+        .map_err(|e| format!("Could not parse SVG: {e}"))?;
 
     let size = tree.size();
     let base_w = size.width().max(1.0);
@@ -64,7 +64,7 @@ fn rasterize_svg(path: &Path, max_size: u32) -> Result<DynamicImage, String> {
     let height = (base_h * scale).round().clamp(1.0, 16_384.0) as u32;
 
     let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
-        .ok_or_else(|| "SVG boyutu çok büyük.".to_string())?;
+        .ok_or_else(|| "SVG dimensions are too large.".to_string())?;
     resvg::render(
         &tree,
         resvg::tiny_skia::Transform::from_scale(scale, scale),
@@ -73,7 +73,7 @@ fn rasterize_svg(path: &Path, max_size: u32) -> Result<DynamicImage, String> {
 
     let buffer = pixmap.take();
     let raster = image::RgbaImage::from_raw(width, height, buffer)
-        .ok_or_else(|| "SVG görüntüye çevrilemedi.".to_string())?;
+        .ok_or_else(|| "Could not rasterize SVG.".to_string())?;
     Ok(DynamicImage::ImageRgba8(raster))
 }
 
@@ -102,25 +102,23 @@ fn encode(image: DynamicImage, dst: &Path, ext: &str, quality: u8) -> Result<(),
             let fitted = fit_within(image.to_rgba8(), 256);
             fitted
                 .save_with_format(dst, ImageFormat::Ico)
-                .map_err(|e| format!("ICO yazılamadı: {e}"))
+                .map_err(|e| format!("Could not write ICO: {e}"))
         }
         "gif" => {
-            let file = std::fs::File::create(dst).map_err(|e| format!("Dosya açılamadı: {e}"))?;
+            let file =
+                std::fs::File::create(dst).map_err(|e| format!("Could not open file: {e}"))?;
             let mut encoder = image::codecs::gif::GifEncoder::new(file);
             encoder
                 .encode_frame(image::Frame::new(image.to_rgba8()))
-                .map_err(|e| format!("GIF yazılamadı: {e}"))
+                .map_err(|e| format!("Could not write GIF: {e}"))
         }
         other => {
             let format = ImageFormat::from_extension(other).ok_or_else(|| {
-                format!(
-                    "{} biçimine yazma desteklenmiyor.",
-                    crate::formats::label(other)
-                )
+                format!("{} output is not supported.", crate::formats::label(other))
             })?;
             image
                 .save_with_format(dst, format)
-                .map_err(|e| format!("Görsel yazılamadı: {e}"))
+                .map_err(|e| format!("Could not write image: {e}"))
         }
     }
 }
@@ -128,7 +126,7 @@ fn encode(image: DynamicImage, dst: &Path, ext: &str, quality: u8) -> Result<(),
 fn encode_jpeg(image: &DynamicImage, dst: &Path, quality: u8) -> Result<(), String> {
     use std::io::Write;
     let rgb = image.to_rgb8();
-    let file = std::fs::File::create(dst).map_err(|e| format!("Dosya açılamadı: {e}"))?;
+    let file = std::fs::File::create(dst).map_err(|e| format!("Could not open file: {e}"))?;
     let mut writer = std::io::BufWriter::new(file);
     let mut encoder =
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, quality.clamp(1, 100));
@@ -139,8 +137,10 @@ fn encode_jpeg(image: &DynamicImage, dst: &Path, quality: u8) -> Result<(), Stri
             rgb.height(),
             ExtendedColorType::Rgb8,
         )
-        .map_err(|e| format!("JPEG kodlanamadı: {e}"))?;
-    writer.flush().map_err(|e| format!("JPEG yazılamadı: {e}"))
+        .map_err(|e| format!("Could not encode JPEG: {e}"))?;
+    writer
+        .flush()
+        .map_err(|e| format!("Could not write JPEG: {e}"))
 }
 
 fn fit_within(image: image::RgbaImage, max: u32) -> image::RgbaImage {
@@ -159,7 +159,7 @@ fn wrap_as_svg(image: &DynamicImage, dst: &Path) -> Result<(), String> {
     let mut png: Vec<u8> = Vec::new();
     image
         .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
-        .map_err(|e| format!("PNG üretilemedi: {e}"))?;
+        .map_err(|e| format!("Could not create PNG: {e}"))?;
     let encoded = base64::engine::general_purpose::STANDARD.encode(&png);
     let (w, h) = (image.width(), image.height());
     let svg = format!(
@@ -171,7 +171,7 @@ fn wrap_as_svg(image: &DynamicImage, dst: &Path) -> Result<(), String> {
 </svg>
 "#
     );
-    std::fs::write(dst, svg).map_err(|e| format!("SVG yazılamadı: {e}"))
+    std::fs::write(dst, svg).map_err(|e| format!("Could not write SVG: {e}"))
 }
 
 #[cfg(test)]

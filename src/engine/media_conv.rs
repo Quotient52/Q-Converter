@@ -66,8 +66,7 @@ pub fn convert(
     progress: ProgressFn<'_>,
 ) -> Result<(), String> {
     let ffmpeg = find_ffmpeg(options.ffmpeg_path.as_deref()).ok_or_else(|| {
-        "FFmpeg bulunamadı. Ayarlar bölümünden FFmpeg yolunu seçin veya ffmpeg'i PATH'e ekleyin."
-            .to_string()
+        "FFmpeg not found. Set the FFmpeg path in Settings or add ffmpeg to PATH.".to_string()
     })?;
 
     let total_seconds = probe_duration(&ffmpeg, src).unwrap_or(0.0);
@@ -156,7 +155,7 @@ pub fn convert(
         ),
         other => {
             return Err(format!(
-                "{} biçimine ses/video dönüşümü desteklenmiyor.",
+                "{} audio/video conversion is not supported.",
                 crate::formats::label(other)
             ))
         }
@@ -180,7 +179,7 @@ fn run_ffmpeg(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("FFmpeg başlatılamadı: {e}"))?;
+        .map_err(|e| format!("Could not start FFmpeg: {e}"))?;
 
     let stderr_handle = child.stderr.take().map(|stderr| {
         std::thread::spawn(move || {
@@ -209,7 +208,7 @@ fn run_ffmpeg(
 
     let status = child
         .wait()
-        .map_err(|e| format!("FFmpeg beklenirken hata: {e}"))?;
+        .map_err(|e| format!("Error while waiting for FFmpeg: {e}"))?;
     let stderr_text = stderr_handle
         .and_then(|handle| handle.join().ok())
         .unwrap_or_default();
@@ -224,10 +223,7 @@ fn run_ffmpeg(
             .into_iter()
             .rev()
             .collect();
-        return Err(format!(
-            "FFmpeg dönüşümü başarısız oldu.\n{}",
-            tail.join("\n")
-        ));
+        return Err(format!("FFmpeg conversion failed.\n{}", tail.join("\n")));
     }
     Ok(())
 }

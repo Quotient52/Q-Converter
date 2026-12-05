@@ -56,7 +56,7 @@ fn write_text_pdf_legacy(text: &str, title: &str, output: &Path) -> Result<(), S
 
     let objects = build_page_objects(&pages, title);
     let bytes = assemble(&objects, 1);
-    std::fs::write(output, bytes).map_err(|e| format!("PDF yazılamadı: {e}"))
+    std::fs::write(output, bytes).map_err(|e| format!("Could not write PDF: {e}"))
 }
 
 fn open_text_block(out: &mut Vec<u8>, y: f64) {
@@ -124,7 +124,7 @@ fn write_text_pdf_embedded(
     }
 
     let objects = embedded_objects(&pages, font, &used, text, title);
-    std::fs::write(output, assemble(&objects, 1)).map_err(|e| format!("PDF yazılamadı: {e}"))
+    std::fs::write(output, assemble(&objects, 1)).map_err(|e| format!("Could not write PDF: {e}"))
 }
 
 fn layout_embedded(
@@ -429,11 +429,11 @@ fn to_winansi(text: &str) -> Vec<u8> {
 
 /// Render a single image (fit to A4, JPEG compressed) into a PDF.
 pub fn write_image_pdf(image_path: &Path, quality: u8, output: &Path) -> Result<(), String> {
-    let img = image::open(image_path).map_err(|e| format!("Görsel okunamadı: {e}"))?;
+    let img = image::open(image_path).map_err(|e| format!("Could not read image: {e}"))?;
     let rgb = img.to_rgb8();
     let (w, h) = (rgb.width(), rgb.height());
     if w == 0 || h == 0 {
-        return Err("Görsel boyutu geçersiz.".to_string());
+        return Err("Image size is invalid.".to_string());
     }
 
     let mut jpeg: Vec<u8> = Vec::new();
@@ -442,7 +442,7 @@ pub fn write_image_pdf(image_path: &Path, quality: u8, output: &Path) -> Result<
             image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, quality.clamp(1, 100));
         encoder
             .encode(rgb.as_raw(), w, h, image::ExtendedColorType::Rgb8)
-            .map_err(|e| format!("JPEG kodlanamadı: {e}"))?;
+            .map_err(|e| format!("Could not encode JPEG: {e}"))?;
     }
 
     let avail_w = PAGE_W - MARGIN * 2.0;
@@ -482,7 +482,7 @@ pub fn write_image_pdf(image_path: &Path, quality: u8, output: &Path) -> Result<
         },
     ];
 
-    std::fs::write(output, assemble(&objects, 1)).map_err(|e| format!("PDF yazılamadı: {e}"))
+    std::fs::write(output, assemble(&objects, 1)).map_err(|e| format!("Could not write PDF: {e}"))
 }
 
 fn image_object(jpeg: &[u8], width: u32, height: u32) -> Vec<u8> {

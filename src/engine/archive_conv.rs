@@ -23,9 +23,9 @@ pub fn convert(
     level: u32,
     progress: ProgressFn<'_>,
 ) -> Result<(), String> {
-    let entries = read_entries(src, src_ext).map_err(|e| format!("Arşiv okunamadı: {e}"))?;
+    let entries = read_entries(src, src_ext).map_err(|e| format!("Could not read archive: {e}"))?;
     if entries.is_empty() {
-        return Err("Arşiv boş.".to_string());
+        return Err("Archive is empty.".to_string());
     }
     progress(0.15);
     write_archive(dst, dst_ext, entries, level, progress)
@@ -39,8 +39,10 @@ pub fn extract(
     progress: ProgressFn<'_>,
 ) -> Result<(), String> {
     let src_ext = crate::formats::extension(src);
-    let entries = read_entries(src, &src_ext).map_err(|e| format!("Arşiv okunamadı: {e}"))?;
-    std::fs::create_dir_all(dest_dir).map_err(|e| format!("Hedef klasör oluşturulamadı: {e}"))?;
+    let entries =
+        read_entries(src, &src_ext).map_err(|e| format!("Could not read archive: {e}"))?;
+    std::fs::create_dir_all(dest_dir)
+        .map_err(|e| format!("Could not create target folder: {e}"))?;
 
     let total = entries.len().max(1);
     for (index, (name, data)) in entries.into_iter().enumerate() {
@@ -49,9 +51,9 @@ pub fn extract(
         };
         let target = dest_dir.join(relative);
         if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("Klasör oluşturulamadı: {e}"))?;
+            std::fs::create_dir_all(parent).map_err(|e| format!("Could not create folder: {e}"))?;
         }
-        std::fs::write(&target, &data).map_err(|e| format!("Dosya yazılamadı: {e}"))?;
+        std::fs::write(&target, &data).map_err(|e| format!("Could not write file: {e}"))?;
         progress((index + 1) as f32 / total as f32);
     }
     Ok(())
@@ -117,7 +119,7 @@ fn read_entries(src: &Path, src_ext: &str) -> Result<Vec<(String, Vec<u8>)>, Str
                 read_tar(buffered)
             }
         }
-        other => Err(format!("{other} arşivleri okunamıyor.")),
+        other => Err(format!("{other} archives cannot be read.")),
     }
 }
 
@@ -152,34 +154,34 @@ fn write_archive(
     let total = entries.len().max(1);
     match dst_ext {
         "zip" => {
-            let file = File::create(dst).map_err(|e| format!("Arşiv oluşturulamadı: {e}"))?;
+            let file = File::create(dst).map_err(|e| format!("Could not create archive: {e}"))?;
             let mut zip = ZipWriter::new(BufWriter::new(file));
             let options = SimpleFileOptions::default()
                 .compression_method(CompressionMethod::Deflated)
                 .compression_level(Some(level.clamp(1, 9) as i64));
             for (index, (name, data)) in entries.iter().enumerate() {
                 zip.start_file(name.as_str(), options)
-                    .map_err(|e| format!("ZIP girdisi eklenemedi: {e}"))?;
+                    .map_err(|e| format!("Could not add ZIP entry: {e}"))?;
                 zip.write_all(data)
-                    .map_err(|e| format!("ZIP yazılamadı: {e}"))?;
+                    .map_err(|e| format!("Could not write ZIP: {e}"))?;
                 progress(0.15 + 0.8 * (index + 1) as f32 / total as f32);
             }
             zip.finish()
-                .map_err(|e| format!("ZIP kapatılamadı: {e}"))?
+                .map_err(|e| format!("Could not close ZIP: {e}"))?
                 .flush()
-                .map_err(|e| format!("ZIP yazılamadı: {e}"))?;
+                .map_err(|e| format!("Could not write ZIP: {e}"))?;
             Ok(())
         }
         "tar" => {
-            let file = File::create(dst).map_err(|e| format!("Arşiv oluşturulamadı: {e}"))?;
+            let file = File::create(dst).map_err(|e| format!("Could not create archive: {e}"))?;
             write_tar(BufWriter::new(file), &entries, total, progress)
         }
         "tar.gz" => {
-            let file = File::create(dst).map_err(|e| format!("Arşiv oluşturulamadı: {e}"))?;
+            let file = File::create(dst).map_err(|e| format!("Could not create archive: {e}"))?;
             let encoder = GzEncoder::new(BufWriter::new(file), Compression::new(level.clamp(1, 9)));
             write_tar(encoder, &entries, total, progress)
         }
-        other => Err(format!("{other} arşiv biçimi desteklenmiyor.")),
+        other => Err(format!("{other} archive format is not supported.")),
     }
 }
 
@@ -198,14 +200,16 @@ fn write_tar<W: Write>(
         header.set_cksum();
         builder
             .append_data(&mut header, name, data.as_slice())
-            .map_err(|e| format!("TAR yazılamadı: {e}"))?;
+            .map_err(|e| format!("Could not write TAR: {e}"))?;
         progress(0.15 + 0.8 * (index + 1) as f32 / total as f32);
     }
     let writer = builder
         .into_inner()
-        .map_err(|e| format!("TAR kapatılamadı: {e}"))?;
+        .map_err(|e| format!("Could not close TAR: {e}"))?;
     let mut writer = writer;
-    writer.flush().map_err(|e| format!("TAR yazılamadı: {e}"))?;
+    writer
+        .flush()
+        .map_err(|e| format!("Could not write TAR: {e}"))?;
     Ok(())
 }
 
